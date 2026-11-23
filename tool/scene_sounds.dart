@@ -26,6 +26,7 @@ Map<String, List<double>> sceneSounds() {
     out['inst_marimba_$i'] = _norm(_marimba(f), 0.55);
     out['inst_flute_$i'] = _norm(_flute(f * 2, i), 0.45);
     out['inst_bell_$i'] = _norm(_bell(f * 2), 0.45);
+    out['inst_guitar_$i'] = _norm(_guitar(f / 2, i), 0.55);
   }
   for (var i = 0; i < drumFreqs.length; i++) {
     out['inst_drum_$i'] = _norm(_drum(drumFreqs[i], i), 0.6);
@@ -91,6 +92,27 @@ List<double> _bell(double f) {
       v += amps[k] * sin(2 * pi * f * ratios[k] * t) * exp(-t * (2 + k * 1.8));
     }
     return v * _attack(t, 0.003) * _tail(t, 1.6);
+  });
+}
+
+/// Karplus-Strong plucked string: a noise burst through a damped delay line.
+List<double> _guitar(double f, int seed) {
+  final rnd = Random(seed + 101);
+  final period = (_sr / f).round();
+  final line = List<double>.generate(period, (_) => rnd.nextDouble() * 2 - 1);
+  // Soften the pluck so it sounds like a nylon string, not a harpsichord.
+  for (var k = 0; k < 2; k++) {
+    for (var i = 1; i < period; i++) {
+      line[i] = (line[i] + line[i - 1]) / 2;
+    }
+  }
+  var idx = 0;
+  return _render(1.6, (t) {
+    final next = (idx + 1) % period;
+    final v = line[idx];
+    line[idx] = 0.996 * 0.5 * (line[idx] + line[next]);
+    idx = next;
+    return v * _attack(t, 0.002) * _tail(t, 1.6);
   });
 }
 

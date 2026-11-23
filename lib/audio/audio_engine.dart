@@ -33,16 +33,39 @@ class AudioEngine {
 
   bool get ready => _ready;
 
+  bool has(String name) => _sources.containsKey(name);
+
+  /// A random loaded variant `<base>_0`, `<base>_1`, ... avoiding [avoid];
+  /// falls back to `<base>` itself when no variants are bundled.
+  String variant(String base, Random random, {String? avoid}) {
+    final options = [
+      for (var i = 0; i < 8; i++)
+        if (_sources.containsKey('${base}_$i')) '${base}_$i',
+    ];
+    if (options.isEmpty) return base;
+    if (options.length > 1 && avoid != null) options.remove(avoid);
+    return options[random.nextInt(options.length)];
+  }
+
   /// Initializes SoLoud and preloads every sound in assets/sounds/ by base name.
   Future<void> init(Iterable<String> names) async {
     try {
       final soloud = SoLoud.instance;
       await soloud.init(bufferSize: 512);
       soloud.setMaxActiveVoiceCount(32);
+      final missing = <String>[];
       for (final name in names) {
-        final source = await soloud.loadAsset('assets/sounds/$name.wav');
-        if (_filtered.contains(name)) source.filters.biquadFilter.activate();
-        _sources[name] = source;
+        try {
+          final source = await soloud.loadAsset('assets/sounds/$name.wav');
+          if (_filtered.contains(name)) source.filters.biquadFilter.activate();
+          _sources[name] = source;
+        } catch (_) {
+          // Optional sounds (e.g. sample variants) may not be bundled.
+          missing.add(name);
+        }
+      }
+      if (missing.isNotEmpty) {
+        debugPrint('AudioEngine: ${missing.length} sounds not bundled');
       }
       _ready = true;
     } catch (e) {
@@ -195,7 +218,7 @@ class NotePicker {
 final allSoundNames = [
   for (var i = 0; i < 8; i++) 'note_$i',
   'drag_loop',
-  for (final inst in ['marimba', 'flute', 'bell'])
+  for (final inst in ['marimba', 'flute', 'bell', 'guitar'])
     for (var i = 0; i < 8; i++) 'inst_${inst}_$i',
   for (var i = 0; i < 5; i++) 'inst_drum_$i',
   'synth_loop',
@@ -204,9 +227,9 @@ final allSoundNames = [
   'mesh_thump',
   'breeze',
   'pop',
-  'voice_duck',
-  'voice_cat',
-  'voice_dog',
-  'voice_bird',
-  'voice_cow',
+  for (var i = 0; i < 3; i++) 'pop_$i',
+  for (final animal in ['duck', 'cat', 'dog', 'bird', 'cow']) ...[
+    'voice_$animal',
+    for (var i = 0; i < 3; i++) 'voice_${animal}_$i',
+  ],
 ];

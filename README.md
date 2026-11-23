@@ -12,22 +12,30 @@ dart run tool/gen_tones.dart             # regenerar todos los sonidos en assets
 
 ## Escenas
 
-La app abre en un menú con 6 escenas. **Volver al menú:** mantener presionada la esquina
-superior izquierda 3 segundos (aparece un anillo de progreso después del primer segundo).
+La app abre en un menú con 6 escenas; cada botón muestra una miniatura animada de su
+escena para que el niño la reconozca sin leer. **Volver al menú:** botón con forma de casa
+arriba a la izquierda. Solo responde a un toque limpio de un dedo que empieza sobre él
+(ignora arrastres, palmas y varios dedos a la vez). Salir de la app la protege el sistema
+operativo (ver abajo).
 
-| Escena | Archivo | Tap | Arrastre | Palma / 3+ dedos |
+| Escena | Archivo | Toque | Arrastre | Palma / 3+ dedos |
 |---|---|---|---|---|
 | Juego libre | `lib/screens/free_play_screen.dart` | sprite + nota | estela + loop | — |
-| El Campo | `lib/scenes/field/` | flor + campana, asoma un animal del arbusto | camino que se desvanece + loop | brisa de hojas |
+| Burbujas | `lib/scenes/bubbles/` | revienta la burbuja (pop + nota); en agua vacía nace una burbuja | revienta las que cruza | revienta las cercanas y sube un grupo nuevo |
 | Malla | `lib/scenes/mesh/` | abolladura + boing | estira la malla; al soltar oscila | onda expansiva + golpe grave |
 | Música continua | `lib/scenes/synth/` | voz que suena mientras dura el toque | X = tono (glissando hacia pentatónica), Y = brillo | drone grave |
-| Instrumentos | `lib/scenes/instruments/` | nota al azar (pentatónica, sin repetir) | dispara cada instrumento cruzado (cooldown 120 ms) | acorde |
-| Ciudad | `lib/scenes/city/` | el animal se detiene, saluda y habla | burbujas | saludo grupal |
+| Instrumentos | `lib/scenes/instruments/` | nota al azar (pentatónica, sin repetir) en xilófono, tambor, guitarra, flauta o campana | dispara cada instrumento cruzado (cooldown 120 ms); sobre la guitarra rasguea | acorde |
+| Ciudad | `lib/scenes/city/` | el aldeano se detiene, saluda y habla | corazones y estrellas pixel | saludo grupal |
+
+La Ciudad es una plaza isométrica en pixel art (se dibuja a baja resolución y se escala
+sin suavizado); los aldeanos son diseños originales (`lib/scenes/common/villagers.dart`).
 
 Arquitectura: `lib/input/input_normalizer.dart` (métricas por puntero y clasificación
-tap/drag/palma), `lib/scenes/scene_manager.dart` (menú + salida protegida),
-`lib/audio/audio_engine.dart` (SoLoud: one-shots, loops, glissando y filtro por voz).
-Todos los sonidos son sintetizados por `tool/gen_tones.dart` + `tool/scene_sounds.dart`.
+tap/drag/palma), `lib/scenes/scene_manager.dart` (menú + botón casa),
+`lib/scenes/menu_icons.dart` (miniaturas), `lib/audio/audio_engine.dart` (SoLoud:
+one-shots, loops, glissando, filtro por voz y variantes `<nombre>_0..2`).
+Los sonidos sintéticos salen de `tool/gen_tones.dart` + `tool/scene_sounds.dart`; las voces de
+animales y pops grabados son samples de licencia libre (ver `assets/sounds/CREDITS.md`).
 
 La skin de "Juego libre" se cambia con el chip "Estilo" en su botón del menú.
 

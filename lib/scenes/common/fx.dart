@@ -76,7 +76,7 @@ class FadingTrail {
   }
 }
 
-enum ParticleShape { dot, leaf, drop, petal, bubble }
+enum ParticleShape { dot, leaf, drop, petal, bubble, note }
 
 class Particle {
   Particle({
@@ -161,6 +161,32 @@ class ParticleField {
               paint,
             );
           }
+        case ParticleShape.note:
+          // Eighth note: tilted head, stem and a little flag.
+          canvas.save();
+          canvas.translate(-s * 0.15, s * 0.25);
+          canvas.rotate(-0.35);
+          canvas.drawOval(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: s * 0.42,
+              height: s * 0.3,
+            ),
+            paint,
+          );
+          canvas.restore();
+          canvas.drawRect(
+            Rect.fromLTWH(s * 0.03, -s * 0.45, s * 0.07, s * 0.72),
+            paint,
+          );
+          canvas.drawPath(
+            Path()
+              ..moveTo(s * 0.1, -s * 0.45)
+              ..quadraticBezierTo(s * 0.4, -s * 0.3, s * 0.3, -s * 0.05)
+              ..quadraticBezierTo(s * 0.28, -s * 0.25, s * 0.1, -s * 0.28)
+              ..close(),
+            paint,
+          );
         case ParticleShape.bubble:
           paint
             ..style = PaintingStyle.stroke

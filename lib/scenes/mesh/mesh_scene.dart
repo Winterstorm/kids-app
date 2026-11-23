@@ -59,6 +59,23 @@ class MeshSceneState extends State<MeshScene>
     return m;
   }
 
+  /// Cells whose quad is turned inside out; should always be 0.
+  @visibleForTesting
+  int get foldedCells {
+    var n = 0;
+    for (var r = 0; r < _rows - 1; r++) {
+      for (var c = 0; c < _cols - 1; c++) {
+        final a = r * _cols + c;
+        final p0 = _rest(a) + Offset(_dx[a], _dy[a]);
+        final p1 = _rest(a + 1) + Offset(_dx[a + 1], _dy[a + 1]);
+        final p2 = _rest(a + _cols) + Offset(_dx[a + _cols], _dy[a + _cols]);
+        final e1 = p1 - p0, e2 = p2 - p0;
+        if (e1.dx * e2.dy - e1.dy * e2.dx <= 0) n++;
+      }
+    }
+    return n;
+  }
+
   void _layout(Size size) {
     if (size == _size) return;
     _size = size;
@@ -136,10 +153,23 @@ class MeshSceneState extends State<MeshScene>
       final d = (_rest(i) + Offset(_dx[i], _dy[i]) - p).distance;
       if (d < radius) {
         final x = 1 - d / radius;
-        out[i] = x * x * (3 - 2 * x); // smoothstep falloff
+        final w = x * x * (3 - 2 * x); // smoothstep falloff
+        // Nodes near the pinned frame may only travel as far as their distance to it,
+        // otherwise they cross their pinned neighbours and the cells fold inside out.
+        final edge = (_edgeDistance(i) / _stretchLimit).clamp(0.0, 1.0);
+        if (w * edge > 0) out[i] = w * edge;
       }
     }
     return out;
+  }
+
+  /// Maximum finger stretch, in px; also the distance from the frame at which nodes
+  /// can follow a grab fully.
+  double get _stretchLimit => _size.shortestSide * 0.35;
+
+  double _edgeDistance(int i) {
+    final r = _rest(i);
+    return min(min(r.dx, _size.width - r.dx), min(r.dy, _size.height - r.dy));
   }
 
   @override
@@ -170,7 +200,7 @@ class MeshSceneState extends State<MeshScene>
     }
     // Stretch saturates gently so the sheet never tears visually.
     final raw = p.position - g.start;
-    final limit = _size.shortestSide * 0.35;
+    final limit = _stretchLimit;
     final len = raw.distance;
     g.offset = len == 0 ? raw : raw / len * (limit * (1 - exp(-len / limit)));
     // Fast flicks inject extra energy: more ripples, a brighter boing.
@@ -191,10 +221,7 @@ class MeshSceneState extends State<MeshScene>
     final stretch = g.offset.distance;
     if (stretch > 30) {
       // Bigger stretch -> lower, longer boing.
-      final speed = (1.3 - stretch / (_size.shortestSide * 0.35) * 0.6).clamp(
-        0.6,
-        1.3,
-      );
+      final speed = (1.3 - stretch / _stretchLimit * 0.6).clamp(0.6, 1.3);
       _engine.hit('mesh_boing', volume: 0.45, speed: speed);
       HapticFeedback.lightImpact();
     }
