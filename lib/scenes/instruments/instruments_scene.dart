@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../input/input_normalizer.dart';
+import '../../design/tokens.dart';
 import '../common/fx.dart';
 
 enum InstrumentKind { marimba, drum, guitar, flute, bell }
@@ -13,6 +14,9 @@ extension InstrumentKindX on InstrumentKind {
   int get noteCount => this == InstrumentKind.drum ? 5 : 8;
 
   String sound(int note) => 'inst_${name}_$note';
+
+  /// Per-instrument loudness trim so all of them feel equally loud on a phone speaker.
+  double get gain => this == InstrumentKind.drum ? 1.4 : 1.0;
 
   /// Relative size on screen; the guitar is the star.
   double get scale => this == InstrumentKind.guitar ? 1.25 : 1.0;
@@ -111,7 +115,7 @@ class InstrumentsSceneState extends State<InstrumentsScene>
     final pan = pad.center.dx / max(1, _layoutSize.width) * 1.2 - 0.6;
     _engine.hit(
       pad.kind.sound(n),
-      volume: volume * (0.85 + _random.nextDouble() * 0.15),
+      volume: volume * pad.kind.gain * (0.85 + _random.nextDouble() * 0.15),
       pan: pan,
     );
     pad.hits++;
@@ -124,8 +128,8 @@ class InstrumentsSceneState extends State<InstrumentsScene>
           position: origin,
           velocity: Offset(cos(a), sin(a)) * (140 + _random.nextDouble() * 120),
           color: Color.lerp(
-            pastel[_random.nextInt(pastel.length)],
-            _ink,
+            Palette.accents[_random.nextInt(Palette.accents.length)],
+            Palette.ink,
             0.25,
           )!,
           size: 26 + _random.nextDouble() * 12,
@@ -230,7 +234,7 @@ class InstrumentsSceneState extends State<InstrumentsScene>
       Offset.zero & size,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0xFFFFF8F0), Color(0xFFFFE8D6)],
+          colors: [Palette.paper, Palette.paperShade],
           radius: 1.1,
         ).createShader(Offset.zero & size),
     );
@@ -242,14 +246,20 @@ class InstrumentsSceneState extends State<InstrumentsScene>
           width: pad.size * 0.8,
           height: pad.size * 0.12,
         ),
-        Paint()..color = const Color(0x18000000),
+        Paint()..color = FlatShadow.color,
       );
       final idle = sin(_time * 1.6 + pad.kind.index) * 0.02;
       final s = 1 + pad.bounce * 0.07 + idle;
       canvas.save();
       canvas.translate(pad.center.dx, pad.center.dy);
       canvas.scale(s, 2 - s);
-      paintInstrument(canvas, pad.kind, pad.size);
+      paintInstrument(
+        canvas,
+        pad.kind,
+        pad.size,
+        excite: pad.bounce.abs().clamp(0.0, 1.0),
+        blink: ((_time + pad.kind.index * 0.9) % 4.2) < 0.12,
+      );
       canvas.restore();
     }
     _particles.paint(canvas);
@@ -268,10 +278,24 @@ class InstrumentsSceneState extends State<InstrumentsScene>
   }
 }
 
-const _ink = Color(0xFF6B6470);
+const _ink = Palette.ink;
 
 /// Draws [kind] centered on the origin, fitting a box [size] px wide.
-void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
+/// [excite] (0..1) makes its face look surprised right after a hit.
+void paintInstrument(
+  Canvas canvas,
+  InstrumentKind kind,
+  double size, {
+  double excite = 0,
+  bool blink = false,
+}) {
+  void face(Offset at, double width) => paintFace(
+    canvas,
+    at,
+    width,
+    mood: excite > 0.3 ? Mood.surprised : Mood.happy,
+    blink: blink ? 1 : 0,
+  );
   final ink = Paint()
     ..color = _ink
     ..style = PaintingStyle.stroke
@@ -289,16 +313,16 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
             Rect.fromLTRB(-48, y - 3, 48, y + 3),
             const Radius.circular(3),
           ),
-          fill(const Color(0xFFC9A27E)),
+          fill(const Color(0xFFD9A46E)),
         );
       }
       const bars = [
-        Color(0xFFFFADAD),
-        Color(0xFFFFD6A5),
-        Color(0xFFFDFFB6),
-        Color(0xFFCAFFBF),
-        Color(0xFF9BF6FF),
-        Color(0xFFBDB2FF),
+        Palette.coral,
+        Palette.sun,
+        Palette.lemon,
+        Palette.leaf,
+        Palette.sky,
+        Palette.lilac,
       ];
       for (var i = 0; i < 6; i++) {
         final h = 62.0 - i * 6;
@@ -316,7 +340,7 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
         canvas.translate(x, -30);
         canvas.rotate(a);
         canvas.drawLine(Offset.zero, const Offset(0, 30), ink);
-        canvas.drawCircle(Offset.zero, 6, fill(const Color(0xFFFFC6FF)));
+        canvas.drawCircle(Offset.zero, 6, fill(Palette.pink));
         canvas.drawCircle(Offset.zero, 6, ink);
         canvas.restore();
       }
@@ -327,7 +351,7 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
         ..quadraticBezierTo(0, 44, 38, 32)
         ..lineTo(42, -12)
         ..close();
-      canvas.drawPath(body, fill(const Color(0xFFFFADAD)));
+      canvas.drawPath(body, fill(Palette.coral));
       final cords = Path()..moveTo(-40, -6);
       for (var i = 0; i < 5; i++) {
         cords.lineTo(-32.0 + i * 16, i.isEven ? 30 : -6);
@@ -345,18 +369,15 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
         width: 84,
         height: 24,
       );
-      canvas.drawOval(top, fill(const Color(0xFFFFFDF8)));
+      canvas.drawOval(top, fill(const Color(0xFFFFFBF4)));
       canvas.drawOval(top, ink);
+      face(const Offset(0, 14), 40);
       for (final (x, a) in [(-20.0, -0.6), (22.0, 0.6)]) {
         canvas.save();
         canvas.translate(x, -26);
         canvas.rotate(a);
         canvas.drawLine(Offset.zero, const Offset(0, -34), ink);
-        canvas.drawCircle(
-          const Offset(0, -34),
-          4.5,
-          fill(const Color(0xFFFFD6A5)),
-        );
+        canvas.drawCircle(const Offset(0, -34), 4.5, fill(Palette.sun));
         canvas.restore();
       }
     case InstrumentKind.guitar:
@@ -370,9 +391,9 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
           Rect.fromCenter(center: const Offset(0, -6), width: 44, height: 40),
         ),
       );
-      canvas.drawPath(body, fill(const Color(0xFFFFC38F)));
+      canvas.drawPath(body, fill(Palette.sun));
       canvas.drawPath(body, ink);
-      canvas.drawCircle(const Offset(0, 8), 9, fill(_ink));
+      canvas.drawCircle(const Offset(0, 0), 7, fill(_ink));
       const neck = Rect.fromLTRB(-5, -62, 5, -10);
       canvas.drawRect(neck, fill(const Color(0xFFB07A55)));
       canvas.drawRect(neck, ink);
@@ -392,19 +413,20 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
       for (final x in [-3.0, 0.0, 3.0]) {
         canvas.drawLine(Offset(x, -60), Offset(x, 32), string);
       }
+      face(const Offset(0, 20), 30);
     case InstrumentKind.flute:
       canvas.rotate(-pi / 4);
       final body = RRect.fromRectAndRadius(
         Rect.fromCenter(center: Offset.zero, width: 22, height: 100),
         const Radius.circular(10),
       );
-      canvas.drawRRect(body, fill(const Color(0xFF9BF6FF)));
+      canvas.drawRRect(body, fill(Palette.sky));
       canvas.drawRRect(body, ink);
       final mouth = RRect.fromRectAndRadius(
         const Rect.fromLTRB(-9, -50, 9, -36),
         const Radius.circular(6),
       );
-      canvas.drawRRect(mouth, fill(const Color(0xFFA0C4FF)));
+      canvas.drawRRect(mouth, fill(Palette.lilac));
       canvas.drawRRect(mouth, ink);
       for (var i = 0; i < 5; i++) {
         canvas.drawCircle(Offset(0, -20.0 + i * 12), 3.6, fill(_ink));
@@ -424,8 +446,9 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
         ..quadraticBezierTo(24, -34, 28, -6)
         ..quadraticBezierTo(30, 18, 40, 26)
         ..close();
-      canvas.drawPath(bell, fill(const Color(0xFFFFE49A)));
+      canvas.drawPath(bell, fill(Palette.lemon));
       canvas.drawPath(bell, ink);
+      face(const Offset(0, 2), 36);
       canvas.drawLine(
         const Offset(-14, -20),
         const Offset(-18, 10),
@@ -434,7 +457,7 @@ void paintInstrument(Canvas canvas, InstrumentKind kind, double size) {
           ..strokeWidth = 5
           ..strokeCap = StrokeCap.round,
       );
-      canvas.drawCircle(const Offset(0, 34), 7, fill(const Color(0xFFFFC09A)));
+      canvas.drawCircle(const Offset(0, 34), 7, fill(Palette.coral));
       canvas.drawCircle(const Offset(0, 34), 7, ink);
   }
   canvas.restore();

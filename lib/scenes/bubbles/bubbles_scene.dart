@@ -5,10 +5,19 @@ import 'package:flutter/services.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../input/input_normalizer.dart';
+import '../../design/tokens.dart';
 import '../common/fx.dart';
 
 class Bubble {
-  Bubble(this.position, this.radius, this.rise, this.phase, this.tint);
+  Bubble(
+    this.position,
+    this.radius,
+    this.rise,
+    this.phase,
+    this.tint, {
+    this.variant = 0,
+    this.face = false,
+  });
   Offset position;
   final double radius;
 
@@ -16,6 +25,12 @@ class Bubble {
   final double rise;
   final double phase;
   final Color tint;
+
+  /// Which hand-drawn outline to use (see [crayonCircles]).
+  final int variant;
+
+  /// Whether this bubble has a little face.
+  final bool face;
   double age = 0;
 }
 
@@ -25,7 +40,7 @@ class _Pop {
   final double radius;
   final Color tint;
   double age = 0;
-  static const life = 0.35;
+  static const life = 0.3;
 }
 
 /// Burbujas: bubbles rise continuously from the bottom; touching one pops it with a
@@ -36,10 +51,10 @@ class BubblesScene extends StatefulWidget {
 
   final Random? random;
 
-  static const maxBubbles = 18;
+  static const maxBubbles = 23;
 
   /// Seconds between spawns (randomized within this range).
-  static const spawnEvery = (0.45, 0.9);
+  static const spawnEvery = (0.35, 0.7);
 
   /// Extra touch margin around each bubble, in px.
   static const hitSlop = 22.0;
@@ -63,6 +78,9 @@ class BubblesSceneState extends State<BubblesScene>
   int popped = 0;
   String? _lastPop;
 
+  /// Where the child last touched; faces look toward it.
+  Offset? _lastTouch;
+
   /// Pointers that already popped something, so their release doesn't also blow a bubble.
   final Set<int> _popper = {};
 
@@ -73,11 +91,11 @@ class BubblesSceneState extends State<BubblesScene>
     if (!_seeded) {
       // Start with bubbles already on their way up, so the scene is never empty.
       _seeded = true;
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 10; i++) {
         _spawn(
           Offset(
             _size.width * (0.1 + _random.nextDouble() * 0.8),
-            _size.height * (0.2 + i / 8 * 0.8),
+            _size.height * (0.2 + i / 10 * 0.8),
           ),
         );
       }
@@ -114,11 +132,18 @@ class BubblesSceneState extends State<BubblesScene>
       // Small bubbles rise a bit faster.
       70 + (68 - r) * 1.2 + _random.nextDouble() * 20,
       _random.nextDouble() * 2 * pi,
-      pastel[_random.nextInt(pastel.length)],
+      Palette.accents[_random.nextInt(Palette.accents.length)],
+      variant: _random.nextInt(crayonCircles.length),
+      // Faces stay special: roughly two in five bubbles.
+      face: _random.nextDouble() < 0.4,
     );
     bubbles.add(b);
     return b;
   }
+
+  /// The bubble a touch at [p] pops: the top-most one within reach.
+  @visibleForTesting
+  Bubble? bubbleAt(Offset p) => _bubbleAt(p);
 
   Bubble? _bubbleAt(Offset p) {
     // Newest first: they are drawn on top.
@@ -148,8 +173,8 @@ class BubblesSceneState extends State<BubblesScene>
         Particle(
           position: b.position + Offset(cos(a), sin(a)) * b.radius * 0.8,
           velocity: Offset(cos(a), sin(a)) * (90 + _random.nextDouble() * 80),
-          color: Color.lerp(b.tint, Colors.white, 0.4)!,
-          size: 8 + _random.nextDouble() * 6,
+          color: b.tint,
+          size: 9 + _random.nextDouble() * 6,
           life: 0.6,
           gravity: 260,
         ),
@@ -159,6 +184,7 @@ class BubblesSceneState extends State<BubblesScene>
 
   @override
   void onTouchDown(TouchPoint p) {
+    _lastTouch = p.position;
     if (p.isPalm) return;
     final b = _bubbleAt(p.position);
     if (b != null) {
@@ -178,6 +204,7 @@ class BubblesSceneState extends State<BubblesScene>
 
   @override
   void onDragUpdate(TouchPoint p) {
+    _lastTouch = p.position;
     final b = _bubbleAt(p.position);
     if (b != null) _pop(b, volume: 0.4);
   }
@@ -211,91 +238,169 @@ class BubblesSceneState extends State<BubblesScene>
 
   void _paint(Canvas canvas, Size size) {
     _size = size;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFBFEFFF), Color(0xFF7FC8E8)],
-        ).createShader(Offset.zero & size),
-    );
-    // Slow light rays from the surface.
-    for (var i = 0; i < 4; i++) {
-      final x = size.width * (0.15 + i * 0.25) + sin(_time * 0.3 + i) * 30;
-      final ray = Path()
-        ..moveTo(x - 30, 0)
-        ..lineTo(x + 30, 0)
-        ..lineTo(x + 120, size.height)
-        ..lineTo(x - 10, size.height)
-        ..close();
-      canvas.drawPath(ray, Paint()..color = const Color(0x14FFFFFF));
-    }
-
+    canvas.clipRect(Offset.zero & size);
+    _paintSky(canvas, size);
     for (final b in bubbles) {
       _paintBubble(canvas, b);
     }
+    // Bubbles rise from behind the hills.
+    _paintHills(canvas, size);
     for (final p in _pops) {
-      final k = p.age / _Pop.life;
-      canvas.drawCircle(
-        p.center,
-        p.radius * (1 + k * 0.6),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4 * (1 - k)
-          ..color = Colors.white.withValues(alpha: 1 - k),
-      );
+      _paintPop(canvas, p);
     }
     _drops.paint(canvas);
   }
 
+  static final Path _cloud = Path.combine(
+    PathOperation.union,
+    Path()
+      ..addOval(Rect.fromCircle(center: const Offset(-40, 10), radius: 32))
+      ..addOval(Rect.fromCircle(center: const Offset(40, 12), radius: 30)),
+    Path()
+      ..addOval(Rect.fromCircle(center: const Offset(0, -8), radius: 44))
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(-70, 0, 70, 42),
+          const Radius.circular(21),
+        ),
+      ),
+  );
+
+  void _paintSky(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFFFFE6C9),
+    );
+    // Flat sun with a slow breathing halo.
+    final sun = Offset(size.width * 0.8, size.height * 0.12);
+    final breathe = 1 + sin(_time * 2 * pi / Motion.idlePeriod) * 0.03;
+    canvas.drawCircle(
+      sun,
+      70 * breathe,
+      Paint()..color = const Color(0x55FFB84C),
+    );
+    final disc = placed(crayonCircles[0], sun, 46);
+    canvas.drawPath(disc, Paint()..color = Palette.sun);
+    canvas.drawPath(disc, _outline(Palette.inkFor(Palette.sun)));
+    paintFace(canvas, sun + const Offset(0, 4), 48, mood: Mood.sleepy);
+    // Two clouds drifting very slowly.
+    for (final (y, speed, scale) in [(0.22, 6.0, 0.9), (0.36, 4.0, 0.7)]) {
+      final x =
+          (size.width + 240) *
+              ((_time * speed / (size.width + 240) + y * 3) % 1) -
+          120;
+      final m = Matrix4.identity()
+        ..translateByDouble(x, size.height * y, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1);
+      final cloud = _cloud.transform(m.storage);
+      canvas.drawPath(
+        cloud.shift(FlatShadow.offset),
+        Paint()..color = FlatShadow.color,
+      );
+      canvas.drawPath(cloud, Paint()..color = const Color(0xFFFFFBF4));
+      canvas.drawPath(cloud, _outline(const Color(0xFFE8C9A8)));
+    }
+  }
+
+  void _paintHills(Canvas canvas, Size size) {
+    final h = size.height, w = size.width;
+    for (final (base, amp, phase, color) in [
+      (0.86, 26.0, 0.4, Palette.mint),
+      (0.92, 20.0, 2.1, Palette.leaf),
+    ]) {
+      final path = Path()..moveTo(0, h);
+      for (var x = 0.0; x <= w + 12; x += 12) {
+        path.lineTo(x, h * base + sin(x / w * pi * 2.2 + phase) * amp);
+      }
+      path
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(path, _outline(Palette.inkFor(color)));
+    }
+  }
+
+  Paint _outline(Color color) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = Line.width
+    ..strokeJoin = StrokeJoin.round;
+
   void _paintBubble(Canvas canvas, Bubble b) {
-    // Grow in quickly when born, wobble gently while rising.
-    final grow = Curves.easeOutBack.transform(min(1.0, b.age / 0.35));
-    final wobble = sin(_time * 4 + b.phase) * 0.04;
+    // Bouncy birth, then a slow breathing squash while rising.
+    final grow = Motion.poke.transform(min(1.0, b.age / 0.6));
+    final squash =
+        sin(_time * 2 * pi / Motion.idlePeriod * 1.6 + b.phase) *
+        Motion.idleSquash *
+        2;
     final r = b.radius * grow;
-    final rect = Rect.fromCenter(
-      center: b.position,
-      width: r * 2 * (1 + wobble),
-      height: r * 2 * (1 - wobble),
+    if (r < 1) return;
+    final shape = placed(
+      crayonCircles[b.variant],
+      b.position,
+      r,
+      sx: 1 + squash,
+      sy: 1 - squash,
+      angle: b.phase,
     );
-    canvas.drawOval(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.3, -0.3),
-          colors: [
-            Colors.white.withValues(alpha: 0.05),
-            b.tint.withValues(alpha: 0.25),
-            b.tint.withValues(alpha: 0.55),
-          ],
-          stops: const [0, 0.75, 1],
-        ).createShader(rect),
+    canvas.drawPath(
+      shape,
+      Paint()..color = Palette.light(b.tint).withValues(alpha: 0.38),
     );
-    canvas.drawOval(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..shader = SweepGradient(
-          transform: GradientRotation(_time * 0.8 + b.phase),
-          colors: const [
-            Color(0xCCFFADAD),
-            Color(0xCCFDFFB6),
-            Color(0xCC9BF6FF),
-            Color(0xCCBDB2FF),
-            Color(0xCCFFADAD),
-          ],
-        ).createShader(rect),
+    // Flat shade on the bottom-right (light comes from the top-left).
+    canvas.save();
+    canvas.clipPath(shape);
+    canvas.drawCircle(
+      b.position + Offset(r * 0.35, r * 0.4),
+      r * 0.85,
+      Paint()..color = b.tint.withValues(alpha: 0.32),
     );
+    canvas.restore();
+    canvas.drawPath(shape, _outline(Palette.inkFor(b.tint)));
+    // Flat highlight.
     canvas.drawOval(
       Rect.fromCenter(
-        center: b.position + Offset(-r * 0.35, -r * 0.4),
-        width: r * 0.45,
-        height: r * 0.28,
+        center: b.position + Offset(-r * 0.38, -r * 0.42),
+        width: r * 0.42,
+        height: r * 0.26,
       ),
-      Paint()..color = Colors.white.withValues(alpha: 0.85),
+      Paint()..color = const Color(0xE6FFFFFF),
     );
+    canvas.drawCircle(
+      b.position + Offset(-r * 0.12, -r * 0.6),
+      r * 0.07,
+      Paint()..color = const Color(0xCCFFFFFF),
+    );
+    if (b.face) {
+      final touch = _lastTouch;
+      final look = touch == null
+          ? Offset.zero
+          : (touch - b.position) / max(1.0, (touch - b.position).distance);
+      // Blink briefly every few seconds, each bubble on its own beat.
+      final blink = ((_time + b.phase) % 3.7) < 0.12 ? 1.0 : 0.0;
+      paintFace(
+        canvas,
+        b.position + Offset(0, r * 0.08),
+        r * 1.1,
+        look: look,
+        blink: blink,
+      );
+    }
+  }
+
+  /// A pop: short crayon strokes bursting outward, like a cartoon "pop!".
+  void _paintPop(Canvas canvas, _Pop p) {
+    final k = p.age / _Pop.life;
+    final paint = Paint()
+      ..color = Palette.inkFor(p.tint).withValues(alpha: 1 - k)
+      ..strokeWidth = Line.width
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 8; i++) {
+      final a = i / 8 * 2 * pi + 0.2;
+      final dir = Offset(cos(a), sin(a));
+      final start = p.center + dir * p.radius * (0.8 + k * 0.5);
+      canvas.drawLine(start, start + dir * p.radius * 0.35 * (1 - k), paint);
+    }
   }
 
   @override

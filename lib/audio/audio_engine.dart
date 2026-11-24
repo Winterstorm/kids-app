@@ -223,13 +223,15 @@ final allSoundNames = [
   for (var i = 0; i < 5; i++) 'inst_drum_$i',
   'synth_loop',
   'drone_loop',
-  'mesh_boing',
-  'mesh_thump',
+  'slime_squish',
+  'slime_loop',
+  'slime_blop',
   'breeze',
   'pop',
   for (var i = 0; i < 3; i++) 'pop_$i',
   for (final animal in ['duck', 'cat', 'dog', 'bird', 'cow']) ...[
     'voice_$animal',
-    for (var i = 0; i < 3; i++) 'voice_${animal}_$i',
+    // Bird has two variants (the third recording was dropped).
+    for (var i = 0; i < (animal == 'bird' ? 2 : 3); i++) 'voice_${animal}_$i',
   ],
 ];

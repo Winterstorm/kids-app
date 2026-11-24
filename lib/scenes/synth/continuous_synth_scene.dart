@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../input/input_normalizer.dart';
+import '../../design/tokens.dart';
 import '../common/fx.dart';
 
 class _Finger {
@@ -118,8 +119,22 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
   (double, double) _norm(Offset p) =>
       _size.isEmpty ? (0.5, 0.5) : (p.dx / _size.width, p.dy / _size.height);
 
-  Color _colorFor(double x01) =>
-      HSLColor.fromAHSL(1, 200 + x01 * 160, 0.75, 0.78).toColor();
+  /// Low notes on the left are cool, high notes on the right are warm.
+  static const _ramp = [
+    Palette.lilac,
+    Palette.sky,
+    Palette.mint,
+    Palette.leaf,
+    Palette.lemon,
+    Palette.sun,
+    Palette.coral,
+  ];
+
+  Color _colorFor(double x01) {
+    final f = x01.clamp(0.0, 1.0) * (_ramp.length - 1);
+    final i = f.floor().clamp(0, _ramp.length - 2);
+    return Color.lerp(_ramp[i], _ramp[i + 1], f - i)!;
+  }
 
   @override
   void onTouchDown(TouchPoint p) {
@@ -143,9 +158,10 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
         _Finger(
             voice,
             FadingTrail(
-              color: color.withValues(alpha: 0.8),
-              width: 30,
+              color: color,
+              width: 26,
               life: 1.2,
+              outline: Palette.inkFor(color),
             ),
           )
           ..position = p.position
@@ -196,9 +212,7 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
       volume: 0.55,
       fadeIn: const Duration(milliseconds: 600),
     );
-    _rings.add(
-      _Ring(palm.center, const Color(0xFFBDB2FF), maxRadius: 320, life: 1.6),
-    );
+    _rings.add(_Ring(palm.center, Palette.lilac, maxRadius: 320, life: 1.6));
     HapticFeedback.heavyImpact();
   }
 
@@ -226,17 +240,9 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
 
   void _paint(Canvas canvas, Size size) {
     _size = size;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFDF6FF), Color(0xFFD9D2F5)],
-        ).createShader(Offset.zero & size),
-    );
+    canvas.drawRect(Offset.zero & size, Paint()..color = Palette.paper);
 
-    // Faint vertical glow at each scale step: a hint of where the notes sit, not a grid.
+    // Soft flat bands at each scale step: a hint of where the notes sit, not a grid.
     final steps = <double>[];
     for (var o = 0; o <= 2; o++) {
       for (final d in ContinuousSynthScene.scale) {
@@ -248,31 +254,31 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
     }
     for (final s in steps) {
       final x = s * size.width;
-      canvas.drawRect(
-        Rect.fromLTWH(x - 14, 0, 28, size.height),
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              _colorFor(s).withValues(alpha: 0),
-              _colorFor(s).withValues(alpha: 0.18),
-              _colorFor(s).withValues(alpha: 0),
-            ],
-          ).createShader(Rect.fromLTWH(x - 14, 0, 28, size.height)),
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - 9, size.height * 0.04, 18, size.height * 0.92),
+          const Radius.circular(9),
+        ),
+        Paint()..color = _colorFor(s).withValues(alpha: 0.22),
       );
     }
 
     if (_droneGlow > 0.01) {
-      final r = 260 + sin(_time * pi) * 30;
-      canvas.drawCircle(
-        _palmCenter,
-        r,
+      // The drone: a big, slowly breathing flat circle under the palm.
+      final r = 220 + sin(_time * 2 * pi / Motion.idlePeriod) * 20;
+      final drone = placed(crayonCircles[2], _palmCenter, r);
+      canvas.drawPath(
+        drone,
+        Paint()..color = Palette.lilac.withValues(alpha: 0.35 * _droneGlow),
+      );
+      canvas.drawPath(
+        drone,
         Paint()
-          ..shader = RadialGradient(
-            colors: [
-              const Color(0xFFBDB2FF).withValues(alpha: 0.55 * _droneGlow),
-              const Color(0x00BDB2FF),
-            ],
-          ).createShader(Rect.fromCircle(center: _palmCenter, radius: r)),
+          ..color = Palette.inkFor(
+            Palette.lilac,
+          ).withValues(alpha: 0.6 * _droneGlow)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = Line.width,
       );
     }
 
@@ -281,33 +287,44 @@ class ContinuousSynthSceneState extends State<ContinuousSynthScene>
     }
     for (final r in _rings) {
       final k = r.age / r.life;
-      canvas.drawCircle(
-        r.center,
-        r.maxRadius * Curves.easeOut.transform(k),
+      canvas.drawPath(
+        placed(
+          crayonCircles[1],
+          r.center,
+          r.maxRadius * Curves.easeOut.transform(k),
+        ),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6 * (1 - k)
-          ..color = r.color.withValues(alpha: 1 - k),
+          ..strokeWidth = Line.width * (1 - k * 0.6)
+          ..color = Palette.inkFor(r.color).withValues(alpha: 1 - k),
       );
     }
     for (final f in _fingers.values) {
       f.trail.paint(canvas);
+      // Each voice is a little singing character: it squashes to the beat and its
+      // mouth opens wider the faster the finger moves.
       final color = _colorFor(f.hue);
-      final pulse = 1 + sin(_time * 10) * 0.06;
-      canvas.drawCircle(
+      final squash = sin(_time * 9) * 0.06;
+      final body = placed(
+        crayonCircles[3],
         f.position,
-        70 * pulse,
+        36,
+        sx: 1 + squash,
+        sy: 1 - squash,
+      );
+      canvas.drawPath(
+        body.shift(FlatShadow.offset),
+        Paint()..color = FlatShadow.color,
+      );
+      canvas.drawPath(body, Paint()..color = color);
+      canvas.drawPath(
+        body,
         Paint()
-          ..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)])
-              .createShader(
-                Rect.fromCircle(center: f.position, radius: 70 * pulse),
-              ),
+          ..color = Palette.inkFor(color)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = Line.width,
       );
-      canvas.drawCircle(
-        f.position,
-        22,
-        Paint()..color = Colors.white.withValues(alpha: 0.9),
-      );
+      paintFace(canvas, f.position, 52, mood: Mood.surprised);
     }
   }
 

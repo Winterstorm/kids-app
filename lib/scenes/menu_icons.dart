@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../skins/meadow/meadow_sprites.dart';
-import 'common/fx.dart';
+import '../design/tokens.dart';
 import 'common/villagers.dart';
 import 'instruments/instruments_scene.dart';
 
@@ -28,8 +28,8 @@ class SceneIconPainter extends CustomPainter {
         _freePlay(canvas, size);
       case 'bubbles':
         _bubbles(canvas, size);
-      case 'mesh':
-        _mesh(canvas, size);
+      case 'slime':
+        _slime(canvas, size);
       case 'synth':
         _synth(canvas, size);
       case 'instruments':
@@ -63,119 +63,172 @@ class SceneIconPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
-        ..color = Colors.white.withValues(alpha: 1 - ring),
+        ..color = Palette.coral.withValues(alpha: 1 - ring),
     );
   }
 
+  Paint _outline(Color c, [double width = Line.width]) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
+
+  /// A cluster of flat crayon bubbles bobbing in place; the middle one has a face and
+  /// pops and regrows now and then.
   void _bubbles(Canvas canvas, Size size) {
-    for (var k = 0; k < 6; k++) {
-      final speed = 0.18 + (k % 3) * 0.06;
-      final y = size.height * (1.15 - ((_t * speed + k / 6) % 1) * 1.3);
-      final x = size.width * (0.15 + (k * 0.37) % 0.7) + sin(_t * 1.5 + k) * 6;
-      final r = size.shortestSide * (0.07 + (k % 3) * 0.035);
-      final rect = Rect.fromCircle(center: Offset(x, y), radius: r);
-      canvas.drawOval(
-        rect,
-        Paint()..color = pastel[k % pastel.length].withValues(alpha: 0.45),
+    final c = size.center(Offset.zero);
+    final u = size.shortestSide;
+    const spots = [
+      (-0.16, 0.08, 0.2, Palette.sky),
+      (0.17, -0.06, 0.16, Palette.pink),
+      (0.0, -0.24, 0.12, Palette.leaf),
+      (0.24, 0.2, 0.1, Palette.sun),
+      (-0.26, -0.18, 0.08, Palette.lilac),
+    ];
+    for (var k = 0; k < spots.length; k++) {
+      final (dx, dy, r0, color) = spots[k];
+      final cycle = (_t + k * 0.7) % 3.5;
+      final grow = k == 0
+          ? Motion.poke.transform((cycle / 0.7).clamp(0.0, 1.0))
+          : 1.0;
+      final r = u * r0 * grow;
+      if (r < 1) continue;
+      final squash =
+          sin(_t * 2 * pi / Motion.idlePeriod + k) * Motion.idleSquash;
+      final center = c + Offset(dx * u, dy * u + sin(_t * 1.6 + k) * u * 0.02);
+      final shape = placed(
+        crayonCircles[k % crayonCircles.length],
+        center,
+        r,
+        sx: 1 + squash,
+        sy: 1 - squash,
+        angle: k.toDouble(),
       );
-      canvas.drawOval(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = Colors.white,
+      canvas.drawPath(
+        shape,
+        Paint()..color = Palette.light(color).withValues(alpha: 0.55),
       );
+      canvas.save();
+      canvas.clipPath(shape);
       canvas.drawCircle(
-        Offset(x - r * 0.35, y - r * 0.35),
-        r * 0.18,
-        Paint()..color = Colors.white,
+        center + Offset(r * 0.35, r * 0.4),
+        r * 0.85,
+        Paint()..color = color.withValues(alpha: 0.4),
       );
+      canvas.restore();
+      canvas.drawPath(shape, _outline(Palette.inkFor(color)));
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center + Offset(-r * 0.38, -r * 0.42),
+          width: r * 0.42,
+          height: r * 0.26,
+        ),
+        Paint()..color = const Color(0xE6FFFFFF),
+      );
+      if (k == 0) paintFace(canvas, center + Offset(0, r * 0.08), r * 1.1);
     }
   }
 
-  /// A grid that bulges where an invisible finger pulls it.
-  void _mesh(Canvas canvas, Size size) {
-    const n = 7;
-    final pull =
-        Offset(sin(_t * 1.2), cos(_t * 0.9)) * size.shortestSide * 0.12;
-    final focus = size.center(Offset.zero);
-    Offset node(int i, int j) {
-      final rest = Offset(
-        size.width * (0.1 + 0.8 * i / (n - 1)),
-        size.height * (0.1 + 0.8 * j / (n - 1)),
-      );
-      final d = (rest - focus).distance / size.shortestSide;
-      return rest + pull * exp(-d * d * 8);
+  /// A blob of toon-shaded slime with a face; a finger carves a groove that closes
+  /// behind it.
+  void _slime(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final u = size.shortestSide;
+    final squash = sin(_t * 2 * pi / Motion.idlePeriod) * Motion.idleSquash;
+    final blob = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: c,
+        width: u * 0.8 * (1 + squash),
+        height: u * 0.62 * (1 - squash),
+      ),
+      Radius.circular(u * 0.3),
+    );
+    canvas.drawRRect(
+      blob.shift(FlatShadow.offset),
+      Paint()..color = FlatShadow.color,
+    );
+    canvas.drawRRect(blob, Paint()..color = Palette.mint);
+    // Toon shading: one flat darker band at the bottom, one flat light band on top.
+    canvas.save();
+    canvas.clipRRect(blob);
+    canvas.drawRect(
+      Rect.fromLTRB(blob.left, blob.bottom - u * 0.12, blob.right, blob.bottom),
+      Paint()..color = Color.lerp(Palette.mint, Palette.ink, 0.18)!,
+    );
+    canvas.restore();
+    canvas.drawRRect(blob, _outline(Palette.inkFor(Palette.mint)));
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c + Offset(-u * 0.2, -u * 0.17),
+        width: u * 0.22,
+        height: u * 0.08,
+      ),
+      Paint()..color = const Color(0xE6FFFFFF),
+    );
+    paintFace(canvas, c + Offset(u * 0.12, -u * 0.04), u * 0.3);
+    Offset along(double k) =>
+        c + Offset(sin(k) * u * 0.27, u * 0.1 + cos(k * 1.7) * u * 0.08);
+    const steps = 12;
+    for (var i = 0; i < steps; i++) {
+      final age = i / steps;
+      final a = along(_t * 1.4 - age * 1.2);
+      final b = along(_t * 1.4 - (i + 1) / steps * 1.2);
+      final w = u * 0.09 * (1 - age);
+      canvas.drawLine(a, b, _outline(Palette.inkFor(Palette.mint), w + 5));
+      canvas.drawLine(a, b, _outline(Palette.paper, w));
     }
-
-    final line = Paint()
-      ..color = const Color(0xFF8E9CC4)
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke;
-    for (var i = 0; i < n; i++) {
-      final h = Path()..moveTo(node(0, i).dx, node(0, i).dy);
-      final v = Path()..moveTo(node(i, 0).dx, node(i, 0).dy);
-      for (var k = 1; k < n; k++) {
-        h.lineTo(node(k, i).dx, node(k, i).dy);
-        v.lineTo(node(i, k).dx, node(i, k).dy);
-      }
-      canvas.drawPath(h, line);
-      canvas.drawPath(v, line);
-    }
+    final finger = along(_t * 1.4);
+    canvas.drawCircle(finger, u * 0.05, Paint()..color = Palette.coral);
     canvas.drawCircle(
-      focus + pull,
-      12,
-      Paint()..color = const Color(0xCCFFADAD),
+      finger,
+      u * 0.05,
+      _outline(Palette.inkFor(Palette.coral)),
     );
   }
 
-  /// A glowing finger gliding along a rainbow wave.
+  /// A smiling dot gliding along a warm, ink-outlined wave.
   void _synth(Canvas canvas, Size size) {
-    final path = Path();
-    for (var x = 0.0; x <= size.width; x += 4) {
-      final y =
-          size.height * 0.5 +
-          sin(x / size.width * 2 * pi * 1.5 + _t * 2) * size.height * 0.18;
-      x == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    final w = size.shortestSide * 0.8;
+    final left = (size.width - w) / 2;
+    final mid = size.height * 0.5;
+    final amp = size.shortestSide * 0.16;
+    double yAt(double x) =>
+        mid + sin((x - left) / w * 2 * pi * 1.5 + _t * 2) * amp;
+    final path = Path()..moveTo(left, yAt(left));
+    for (var x = left; x <= left + w; x += 3) {
+      path.lineTo(x, yAt(x));
     }
+    canvas.drawPath(path, _outline(Palette.ink, 15));
     canvas.drawPath(
       path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8
-        ..strokeCap = StrokeCap.round
+      _outline(Palette.coral, 10)
         ..shader = const LinearGradient(
           colors: [
-            Color(0xFFA0C4FF),
-            Color(0xFFBDB2FF),
-            Color(0xFFFFC6FF),
-            Color(0xFFFFADAD),
+            Palette.lilac,
+            Palette.sky,
+            Palette.leaf,
+            Palette.sun,
+            Palette.coral,
           ],
-        ).createShader(Offset.zero & size),
+        ).createShader(Rect.fromLTWH(left, 0, w, size.height)),
     );
-    final fx = size.width * (0.5 + 0.38 * sin(_t * 0.8));
-    final fy =
-        size.height * 0.5 +
-        sin(fx / size.width * 2 * pi * 1.5 + _t * 2) * size.height * 0.18;
-    canvas.drawCircle(
-      Offset(fx, fy),
-      26,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [Colors.white, Colors.white.withValues(alpha: 0)],
-        ).createShader(Rect.fromCircle(center: Offset(fx, fy), radius: 26)),
-    );
-    canvas.drawCircle(Offset(fx, fy), 9, Paint()..color = Colors.white);
+    final fx = left + w * (0.5 + 0.4 * sin(_t * 0.8));
+    final f = Offset(fx, yAt(fx));
+    final r = size.shortestSide * 0.1;
+    canvas.drawCircle(f, r, Paint()..color = Palette.lemon);
+    canvas.drawCircle(f, r, _outline(Palette.inkFor(Palette.lemon)));
+    paintFace(canvas, f, r * 1.4);
   }
 
   void _instruments(Canvas canvas, Size size) {
     final s = size.shortestSide;
     for (final (kind, dx, scale, phase) in [
-      (InstrumentKind.guitar, -0.18, 0.62, 0.0),
-      (InstrumentKind.drum, 0.22, 0.42, 0.6),
+      (InstrumentKind.guitar, -0.17, 0.52, 0.0),
+      (InstrumentKind.drum, 0.24, 0.36, 0.6),
     ]) {
       canvas.save();
-      canvas.translate(size.width / 2 + dx * size.width, size.height * 0.48);
+      canvas.translate(size.width / 2 + dx * s, size.height * 0.5);
       // Each one "gets played" in turn.
       final bump = (_t + phase) % 1.2 < 0.15;
       canvas.scale(bump ? 1.08 : 1.0);
@@ -189,6 +242,27 @@ class SceneIconPainter extends CustomPainter {
   void _city(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height * 0.62);
     final tw = size.shortestSide * 0.36, th = tw / 2;
+    final slab = th * 0.35;
+    final l = c + Offset(-tw * 1.5, 0), r = c + Offset(tw * 1.5, 0);
+    final b = c + Offset(0, th * 1.5);
+    canvas.drawPath(
+      Path()
+        ..moveTo(l.dx, l.dy)
+        ..lineTo(b.dx, b.dy)
+        ..lineTo(b.dx, b.dy + slab)
+        ..lineTo(l.dx, l.dy + slab)
+        ..close(),
+      Paint()..color = const Color(0xFFC79A74),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.dx, r.dy)
+        ..lineTo(b.dx, b.dy)
+        ..lineTo(b.dx, b.dy + slab)
+        ..lineTo(r.dx, r.dy + slab)
+        ..close(),
+      Paint()..color = const Color(0xFFAD8260),
+    );
     for (var i = -1; i <= 1; i++) {
       for (var j = -1; j <= 1; j++) {
         final center = c + Offset((i - j) * tw / 2, (i + j) * th / 2);
@@ -202,8 +276,8 @@ class SceneIconPainter extends CustomPainter {
           diamond,
           Paint()
             ..color = (i + j).isEven
-                ? const Color(0xFFCDEBC0)
-                : const Color(0xFFBFE3B0),
+                ? Palette.light(Palette.leaf)
+                : Palette.leaf,
         );
       }
     }
@@ -228,15 +302,12 @@ class HomeButtonFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0xF2FFFFFF),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBF4),
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
+        border: Border.all(color: Palette.ink, width: Line.width),
+        boxShadow: const [
+          BoxShadow(color: FlatShadow.color, offset: FlatShadow.offset),
         ],
       ),
       child: CustomPaint(painter: _HousePainter()),
@@ -250,7 +321,7 @@ class _HousePainter extends CustomPainter {
     final u = size.shortestSide / 100;
     canvas.save();
     canvas.scale(u);
-    const ink = Color(0xFF6B6470);
+    const ink = Palette.ink;
     final stroke = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
@@ -260,21 +331,21 @@ class _HousePainter extends CustomPainter {
       const Rect.fromLTRB(30, 46, 70, 76),
       const Radius.circular(4),
     );
-    canvas.drawRRect(wall, Paint()..color = const Color(0xFFFFF1D6));
+    canvas.drawRRect(wall, Paint()..color = Palette.lemon);
     canvas.drawRRect(wall, stroke);
     final roof = Path()
       ..moveTo(22, 50)
       ..lineTo(50, 24)
       ..lineTo(78, 50)
       ..close();
-    canvas.drawPath(roof, Paint()..color = const Color(0xFFFF8FA3));
+    canvas.drawPath(roof, Paint()..color = Palette.coral);
     canvas.drawPath(roof, stroke);
     final door = RRect.fromRectAndCorners(
       const Rect.fromLTRB(44, 58, 56, 76),
       topLeft: const Radius.circular(6),
       topRight: const Radius.circular(6),
     );
-    canvas.drawRRect(door, Paint()..color = const Color(0xFFB07A55));
+    canvas.drawRRect(door, Paint()..color = Palette.sky);
     canvas.restore();
   }
 

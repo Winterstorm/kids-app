@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/painting.dart';
 
+import '../../design/tokens.dart';
+
 enum AnimalKind { dog, cat, duck, bird, cow }
 
 extension AnimalKindX on AnimalKind {
@@ -18,38 +20,38 @@ const _looks = {
   AnimalKind.dog: _Look(
     Color(0xFFE8C39A),
     Color(0xFFA9805F),
-    Color(0xFFFF9AA2),
+    Palette.coral,
     Color(0xFFFFFFFF),
   ),
   AnimalKind.cat: _Look(
     Color(0xFFB9C4E0),
     Color(0xFF8E9CC4),
-    Color(0xFFB5EAD7),
-    Color(0xFF6FB59A),
+    Palette.mint,
+    Color(0xFF4FB08F),
   ),
   AnimalKind.duck: _Look(
     Color(0xFFFFFBEF),
     Color(0xFFE6DCC4),
-    Color(0xFF8FB8F0),
+    Palette.sky,
     Color(0xFFFFFFFF),
   ),
   AnimalKind.bird: _Look(
     Color(0xFF9BD3F2),
     Color(0xFF6FAFD6),
-    Color(0xFFFFE08A),
-    Color(0xFFF2B94F),
+    Palette.lemon,
+    Palette.sun,
   ),
   AnimalKind.cow: _Look(
     Color(0xFFFFFFFF),
     Color(0xFFDCD6E0),
-    Color(0xFFC7B6E3),
+    Palette.lilac,
     Color(0xFF9C86C8),
   ),
 };
 
-const _ink = Color(0xFF4A4458);
+const _ink = Palette.ink;
 const _blush = Color(0xFFF7A8B8);
-const _beak = Color(0xFFFFB067);
+const _beak = Palette.sun;
 
 /// Pose for one frame of a villager.
 class VillagerPose {
@@ -105,7 +107,7 @@ void paintVillager(
 
   canvas.drawOval(
     Rect.fromCenter(center: Offset.zero, width: 44, height: 10),
-    fill(const Color(0x33000000)),
+    fill(FlatShadow.color),
   );
   final bob = -(sin(pose.walkPhase * 2).abs()) * 3;
   canvas.translate(0, bob);

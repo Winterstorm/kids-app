@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
-import 'package:kids_app/scenes/mesh/mesh_scene.dart';
 import 'package:kids_app/scenes/scene_manager.dart';
+import 'package:kids_app/scenes/slime/slime_scene.dart';
 import 'package:kids_app/scenes/synth/continuous_synth_scene.dart';
 import 'package:kids_app/screens/free_play_screen.dart';
 import 'package:kids_app/skins/app_skin.dart';
@@ -57,7 +57,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: SceneManager(initialSkin: AppSkins.all.first)),
     );
-    await tester.tap(find.text('Juego libre'));
+    await tester.tap(find.byKey(const ValueKey('menu-free_play')));
     await tester.pumpAndSettle();
     expect(find.byType(FreePlayScreen), findsOneWidget);
   }
@@ -72,7 +72,8 @@ void main() {
       MaterialApp(home: SceneManager(initialSkin: AppSkins.all.first)),
     );
     for (final scene in sceneCatalog) {
-      expect(find.text(scene.title), findsOneWidget);
+      expect(find.byKey(ValueKey('menu-${scene.id}')), findsOneWidget);
+      expect(find.bySemanticsLabel(scene.title), findsOneWidget);
     }
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
@@ -141,59 +142,43 @@ void main() {
     expect(find.text('Estilo: ${AppSkins.all[1].id}'), findsOneWidget);
   });
 
-  testWidgets('mesh stretches under a drag and settles back', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: MeshScene()));
+  testWidgets('a finger parts the slime and the gap closes after release', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: SlimeScene()));
     await tester.pump();
-    final state = tester.state<MeshSceneState>(find.byType(MeshScene));
-    final g = await tester.startGesture(const Offset(400, 300));
-    for (var i = 0; i < 10; i++) {
-      await g.moveBy(const Offset(10, 6));
+    final state = tester.state<SlimeSceneState>(find.byType(SlimeScene));
+    const spot = Offset(196, 426); // middle of the blob
+    expect(state.heightAt(spot), greaterThan(0.9));
+
+    final g = await tester.startGesture(spot - const Offset(0, 80));
+    // Slide down and stop exactly on the measured spot.
+    for (var i = 1; i <= 8; i++) {
+      await g.moveBy(
+        const Offset(0, 10),
+        timeStamp: Duration(milliseconds: 16 * i),
+      );
       await tester.pump(const Duration(milliseconds: 16));
     }
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(state.maxDisplacement, greaterThan(40));
-    await g.up();
-    await tester.pump(const Duration(seconds: 6));
-    for (var i = 0; i < 60; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(state.maxDisplacement, lessThan(2));
+    expect(state.heightAt(spot), lessThan(0.3), reason: 'gap under the finger');
+    await g.up();
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(state.heightAt(spot), greaterThan(0.75), reason: 'gap closed again');
+    expect(tester.takeException(), isNull);
   });
 
-  for (final (start, dir) in [
-    (const Offset(20, 20), const Offset(15, 15)),
-    (const Offset(60, 60), const Offset(15, 15)),
-    (const Offset(370, 20), const Offset(-15, 15)),
-    (const Offset(20, 830), const Offset(15, -15)),
-    (const Offset(370, 830), const Offset(-15, -15)),
-    (const Offset(196, 20), const Offset(0, 25)),
-  ]) {
-    testWidgets('mesh never folds when dragged from $start', (tester) async {
-      tester.view.physicalSize = const Size(
-        1179,
-        2556,
-      ); // iPhone-sized, 393x852
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(const MaterialApp(home: MeshScene()));
-      await tester.pump();
-      final state = tester.state<MeshSceneState>(find.byType(MeshScene));
-      final g = await tester.startGesture(start);
-      for (var i = 0; i < 30; i++) {
-        await g.moveBy(dir, timeStamp: Duration(milliseconds: 16 * (i + 1)));
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(state.foldedCells, 0, reason: 'while dragging, step $i');
-      }
-      await g.up();
-      for (var i = 0; i < 40; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(state.foldedCells, 0, reason: 'after release, frame $i');
-      }
-    });
-  }
-
   testWidgets('city villagers wander without sharing a tile', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: AnimalCityScene()));
+    await tester.pumpWidget(
+      MaterialApp(home: AnimalCityScene(random: Random(1))),
+    );
     final state = tester.state<AnimalCitySceneState>(
       find.byType(AnimalCityScene),
     );
@@ -210,15 +195,20 @@ void main() {
   });
 
   testWidgets('bubbles keep rising and pop when touched', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: BubblesScene()));
+    await tester.pumpWidget(MaterialApp(home: BubblesScene(random: Random(1))));
     final state = tester.state<BubblesSceneState>(find.byType(BubblesScene));
     for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(state.bubbles, isNotEmpty);
-    final target = state.bubbles.first;
+    final screen = tester.getRect(find.byType(BubblesScene)).deflate(40);
+    final spot = state.bubbles
+        .lastWhere((b) => screen.contains(b.position))
+        .position;
+    // Where bubbles overlap, the top-most one under the finger is the one that pops.
+    final target = state.bubbleAt(spot)!;
     final before = state.popped;
-    await tester.tapAt(target.position);
+    await tester.tapAt(spot);
     await tester.pump();
     expect(state.popped, before + 1);
     expect(state.bubbles.contains(target), isFalse);
@@ -300,7 +290,9 @@ void main() {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: AnimalCityScene()));
+    await tester.pumpWidget(
+      MaterialApp(home: AnimalCityScene(random: Random(1))),
+    );
     await tester.pump(const Duration(milliseconds: 16));
     final state = tester.state<AnimalCitySceneState>(
       find.byType(AnimalCityScene),

@@ -17,7 +17,8 @@ const instrumentFreqs = [
 ];
 
 /// Drum pitches (Hz), low to high.
-const drumFreqs = [90.0, 110.0, 135.0, 165.0, 200.0];
+// Phone speakers barely reproduce < 150 Hz, so the drums sit higher and carry overtones.
+const drumFreqs = [150.0, 180.0, 215.0, 255.0, 300.0];
 
 Map<String, List<double>> sceneSounds() {
   final out = <String, List<double>>{};
@@ -29,12 +30,13 @@ Map<String, List<double>> sceneSounds() {
     out['inst_guitar_$i'] = _norm(_guitar(f / 2, i), 0.55);
   }
   for (var i = 0; i < drumFreqs.length; i++) {
-    out['inst_drum_$i'] = _norm(_drum(drumFreqs[i], i), 0.6);
+    out['inst_drum_$i'] = _norm(_drum(drumFreqs[i], i), 0.9);
   }
   out['synth_loop'] = _norm(_synthLoop(), 0.5);
   out['drone_loop'] = _norm(_droneLoop(), 0.5);
-  out['mesh_boing'] = _norm(_boing(), 0.5);
-  out['mesh_thump'] = _norm(_thump(), 0.6);
+  out['slime_squish'] = _norm(_squish(), 0.55);
+  out['slime_loop'] = _norm(_slimeLoop(), 0.45);
+  out['slime_blop'] = _norm(_blop(), 0.5);
   out['breeze'] = _norm(_breeze(), 0.4);
   out['pop'] = _norm(_pop(), 0.4);
   out['voice_duck'] = _norm(_duck(), 0.5);
@@ -119,12 +121,18 @@ List<double> _guitar(double f, int seed) {
 List<double> _drum(double f, int seed) {
   final rnd = Random(seed + 31);
   var phase = 0.0;
-  return _render(0.6, (t) {
-    final freq = f * (1 + 0.6 * exp(-t * 40));
+  var lp = 0.0;
+  return _render(0.5, (t) {
+    final freq = f * (1 + 0.5 * exp(-t * 35));
     phase += 2 * pi * freq / _sr;
-    final body = sin(phase) * exp(-t * 8);
-    final click = (rnd.nextDouble() - 0.5) * exp(-t * 120) * 0.5;
-    return (body + click) * _attack(t, 0.001) * _tail(t, 0.6);
+    // Membrane modes (1, 1.59, 2.14) give the hand-drum "tok" the speaker can play.
+    final body =
+        sin(phase) * exp(-t * 9) +
+        0.5 * sin(phase * 1.59) * exp(-t * 14) +
+        0.25 * sin(phase * 2.14) * exp(-t * 20);
+    lp += ((rnd.nextDouble() - 0.5) - lp) * 0.3;
+    final slap = lp * exp(-t * 60) * 0.9;
+    return (body + slap) * _attack(t, 0.001) * _tail(t, 0.5);
   });
 }
 
@@ -149,29 +157,54 @@ List<double> _droneLoop() => _render(4.0, (t) {
           0.25 * sin(2 * pi * 165 * t + 1.1));
 });
 
-List<double> _boing() {
+/// Wet "squish": a pitch-dropping blorp under a low-passed noise smear.
+List<double> _squish() {
+  final rnd = Random(5);
   var phase = 0.0;
-  return _render(0.55, (t) {
-    final wobble = 1 + 0.12 * sin(2 * pi * 11 * t) * exp(-t * 5);
-    final freq = (180 + 140 * exp(-t * 9)) * wobble;
+  var lp = 0.0;
+  return _render(0.4, (t) {
+    final freq = 90 + 170 * exp(-t * 12) + 15 * sin(2 * pi * 18 * t) * exp(-t * 6);
     phase += 2 * pi * freq / _sr;
-    return (sin(phase) + 0.2 * sin(2 * phase)) *
-        exp(-t * 5) *
-        _attack(t, 0.004) *
-        _tail(t, 0.55);
+    final cutoff = 0.02 + 0.25 * exp(-t * 14);
+    lp += ((rnd.nextDouble() - 0.5) - lp) * cutoff;
+    return (sin(phase) * 0.8 + lp * 2.2) * exp(-t * 7) * _attack(t, 0.006) * _tail(t, 0.4);
   });
 }
 
-List<double> _thump() {
-  final rnd = Random(3);
+/// Gloopy bubbling while the finger moves through the slime. Every blip decays inside the
+/// loop and the noise bed's modulation completes whole cycles, so it loops seamlessly.
+List<double> _slimeLoop() {
+  const loopSec = 2.0;
+  final rnd = Random(12);
+  final n = (loopSec * _sr).round();
+  final out = List<double>.filled(n, 0);
   var lp = 0.0;
+  for (var i = 0; i < n; i++) {
+    final t = i / _sr;
+    lp += ((rnd.nextDouble() - 0.5) - lp) * 0.015;
+    out[i] = lp * 3 * (0.6 + 0.4 * sin(2 * pi * 4 * t));
+  }
+  // Bubbly blips with rising pitch, like air escaping through goo.
+  for (var k = 0; k < 9; k++) {
+    final start = (k / 9 * loopSec + rnd.nextDouble() * 0.08) * _sr;
+    final f0 = 140 + rnd.nextDouble() * 120;
+    var phase = 0.0;
+    for (var j = 0; j < (0.16 * _sr).round(); j++) {
+      final t = j / _sr;
+      phase += 2 * pi * f0 * (1 + 2.5 * t / 0.16) / _sr;
+      final idx = (start.round() + j) % n;
+      out[idx] += 0.5 * sin(phase) * exp(-t * 28) * min(1.0, t / 0.004);
+    }
+  }
+  return out;
+}
+
+/// Little drop-like "blop" when a gap in the slime closes.
+List<double> _blop() {
   var phase = 0.0;
-  return _render(0.7, (t) {
-    phase += 2 * pi * (60 + 30 * exp(-t * 20)) / _sr;
-    lp += ((rnd.nextDouble() - 0.5) - lp) * 0.02;
-    return (sin(phase) * exp(-t * 6) + lp * 3 * exp(-t * 10)) *
-        _attack(t, 0.005) *
-        _tail(t, 0.7);
+  return _render(0.18, (t) {
+    phase += 2 * pi * (260 + 900 * t) / _sr;
+    return sin(phase) * exp(-t * 22) * _attack(t, 0.003) * _tail(t, 0.18);
   });
 }
 

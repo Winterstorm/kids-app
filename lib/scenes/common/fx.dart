@@ -36,9 +36,17 @@ mixin SceneTicker<T extends StatefulWidget>
 
 /// A finger trail whose points fade out on their own after [life] seconds.
 class FadingTrail {
-  FadingTrail({required this.color, this.width = 22, this.life = 1.6});
+  FadingTrail({
+    required this.color,
+    this.width = 22,
+    this.life = 1.6,
+    this.outline,
+  });
 
   final Color color;
+
+  /// Optional ink edge drawn around the stroke (see docs/visual-guide.md).
+  final Color? outline;
   final double width;
   final double life;
   final List<(Offset, double)> points = [];
@@ -66,6 +74,16 @@ class FadingTrail {
     final paint = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
+    final edge = outline;
+    if (edge != null) {
+      for (var i = 1; i < points.length; i++) {
+        final fade = (1 - points[i].$2 / life).clamp(0.0, 1.0);
+        paint
+          ..color = edge.withValues(alpha: fade)
+          ..strokeWidth = width * (0.4 + 0.6 * fade) + 6;
+        canvas.drawLine(points[i - 1].$1, points[i].$1, paint);
+      }
+    }
     for (var i = 1; i < points.length; i++) {
       final fade = 1 - points[i].$2 / life;
       paint

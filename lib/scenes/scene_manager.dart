@@ -1,21 +1,23 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../screens/free_play_screen.dart';
 import '../skins/app_skin.dart';
+import '../design/tokens.dart';
 import 'bubbles/bubbles_scene.dart';
 import 'city/animal_city_scene.dart';
 import 'instruments/instruments_scene.dart';
 import 'menu_icons.dart';
-import 'mesh/mesh_scene.dart';
+import 'slime/slime_scene.dart';
 import 'synth/continuous_synth_scene.dart';
 
 /// One entry of the scene menu.
 class SceneInfo {
-  const SceneInfo(this.id, this.title, this.color, this.builder);
+  const SceneInfo(this.id, this.title, this.builder);
   final String id;
   final String title;
-  final Color color;
   final Widget Function(AppSkin skin) builder;
 }
 
@@ -23,34 +25,13 @@ final List<SceneInfo> sceneCatalog = [
   SceneInfo(
     'free_play',
     'Juego libre',
-    const Color(0xFFD5F0BE),
     (skin) => FreePlayScreen(key: ValueKey(skin.id), skin: skin),
   ),
-  SceneInfo(
-    'bubbles',
-    'Burbujas',
-    const Color(0xFFBFEFFF),
-    (_) => const BubblesScene(),
-  ),
-  SceneInfo('mesh', 'Malla', const Color(0xFFE4DEFF), (_) => const MeshScene()),
-  SceneInfo(
-    'synth',
-    'Música continua',
-    const Color(0xFFF3E6FA),
-    (_) => const ContinuousSynthScene(),
-  ),
-  SceneInfo(
-    'instruments',
-    'Instrumentos',
-    const Color(0xFFFFE8D6),
-    (_) => const InstrumentsScene(),
-  ),
-  SceneInfo(
-    'city',
-    'Ciudad',
-    const Color(0xFFCFEFFF),
-    (_) => const AnimalCityScene(),
-  ),
+  SceneInfo('bubbles', 'Burbujas', (_) => const BubblesScene()),
+  SceneInfo('slime', 'Slime', (_) => const SlimeScene()),
+  SceneInfo('synth', 'Música continua', (_) => const ContinuousSynthScene()),
+  SceneInfo('instruments', 'Instrumentos', (_) => const InstrumentsScene()),
+  SceneInfo('city', 'Ciudad', (_) => const AnimalCityScene()),
 ];
 
 /// Owns the menu and the active scene. The menu is child-facing (each button shows a
@@ -127,11 +108,33 @@ class SceneMenu extends StatefulWidget {
 
 class _SceneMenuState extends State<SceneMenu>
     with SingleTickerProviderStateMixin {
-  /// Shared clock for all previews (seconds, wraps every minute).
+  /// Shared clock for all previews (wraps every minute).
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: const Duration(minutes: 1),
   )..repeat();
+
+  /// Hand-placed spots (fractions of the safe area) along a winding path, so icons look
+  /// loosely scattered but stay balanced and well apart. One per scene, in catalog order.
+  static const _portrait = [
+    Offset(0.29, 0.13),
+    Offset(0.72, 0.25),
+    Offset(0.27, 0.41),
+    Offset(0.71, 0.56),
+    Offset(0.30, 0.72),
+    Offset(0.71, 0.87),
+  ];
+  static const _landscape = [
+    Offset(0.11, 0.33),
+    Offset(0.27, 0.71),
+    Offset(0.43, 0.3),
+    Offset(0.58, 0.7),
+    Offset(0.74, 0.32),
+    Offset(0.89, 0.69),
+  ];
+
+  /// Small fixed tilts so the arrangement feels hand-made.
+  static const _tilts = [-0.06, 0.05, -0.03, 0.06, -0.05, 0.04];
 
   @override
   void dispose() {
@@ -141,74 +144,107 @@ class _SceneMenuState extends State<SceneMenu>
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xFFFFF8F0),
+    return Material(
+      color: Palette.paper,
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
             final landscape = box.maxWidth > box.maxHeight;
-            final columns = landscape ? 3 : 2;
-            final rows = (sceneCatalog.length / columns).ceil();
-            return Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  for (var r = 0; r < rows; r++)
-                    Expanded(
-                      child: Row(
-                        children: [
-                          for (var c = 0; c < columns; c++)
-                            Expanded(child: _cell(r * columns + c)),
-                        ],
-                      ),
+            final spots = landscape ? _landscape : _portrait;
+            final side = landscape
+                ? min(box.maxHeight * 0.4, box.maxWidth * 0.16)
+                : min(box.maxWidth * 0.44, box.maxHeight * 0.17);
+            return Stack(
+              children: [
+                const PaperGrain(),
+                for (var i = 0; i < sceneCatalog.length; i++)
+                  Positioned(
+                    left: spots[i].dx * box.maxWidth - side / 2,
+                    top: spots[i].dy * box.maxHeight - side / 2,
+                    width: side,
+                    height: side,
+                    child: _MenuIcon(
+                      key: ValueKey('menu-${sceneCatalog[i].id}'),
+                      scene: sceneCatalog[i],
+                      clock: _clock,
+                      tilt: _tilts[i % _tilts.length],
+                      bobPhase: i * 1.3,
+                      onTap: () => widget.onOpen(sceneCatalog[i]),
                     ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _cell(int index) {
-    if (index >= sceneCatalog.length) return const SizedBox();
-    final scene = sceneCatalog[index];
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Material(
-        color: scene.color,
-        borderRadius: BorderRadius.circular(32),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => widget.onOpen(scene),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CustomPaint(painter: SceneIconPainter(scene.id, _clock)),
-              Positioned(
-                left: 12,
-                bottom: 8,
-                child: Text(
-                  scene.title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0x995A5A6E),
                   ),
-                ),
-              ),
-              if (index == 0)
+                // Adult control, kept small and out of the way.
                 Positioned(
-                  right: 6,
-                  top: 6,
+                  right: 4,
+                  top: 0,
                   child: ActionChip(
                     label: Text('Estilo: ${widget.skin.id}'),
                     visualDensity: VisualDensity.compact,
                     onPressed: widget.onNextSkin,
                   ),
                 ),
-            ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// A free-standing animated scene icon (no card, no label) that floats gently and
+/// squashes when pressed. Its whole square is the touch target.
+class _MenuIcon extends StatefulWidget {
+  const _MenuIcon({
+    super.key,
+    required this.scene,
+    required this.clock,
+    required this.tilt,
+    required this.bobPhase,
+    required this.onTap,
+  });
+
+  final SceneInfo scene;
+  final Animation<double> clock;
+  final double tilt;
+  final double bobPhase;
+  final VoidCallback onTap;
+
+  @override
+  State<_MenuIcon> createState() => _MenuIconState();
+}
+
+class _MenuIconState extends State<_MenuIcon> {
+  bool _pressed = false;
+
+  void _press(bool down) => setState(() => _pressed = down);
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: widget.scene.title,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _press(true),
+        onTapCancel: () => _press(false),
+        onTapUp: (_) => _press(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.88 : 1,
+          duration: const Duration(milliseconds: 100),
+          child: AnimatedBuilder(
+            animation: widget.clock,
+            builder: (context, child) {
+              final t = widget.clock.value * 60;
+              return Transform.translate(
+                offset: Offset(0, sin(t * 1.1 + widget.bobPhase) * 4),
+                child: Transform.rotate(angle: widget.tilt, child: child),
+              );
+            },
+            child: CustomPaint(
+              painter: SceneIconPainter(widget.scene.id, widget.clock),
+              size: Size.infinite,
+            ),
           ),
         ),
       ),
@@ -299,6 +335,8 @@ class _SceneChromeState extends State<SceneChrome> {
         fit: StackFit.expand,
         children: [
           widget.child,
+          // Shared paper texture unifies every scene (see docs/visual-guide.md).
+          const PaperGrain(),
           Positioned(
             left: inset.left + 12,
             top: inset.top + 12,

@@ -1,5 +1,10 @@
 # Sample credits
 
+The files below are the trimmed originals kept in `tool/sample_sources/`. The bundled
+versions in `assets/sounds/` are further processed by `tool/soften_samples.dart`
+(high-pass, low-pass to soften harsh highs, loudness matched to -20 dBFS). At runtime the
+city scene also raises their pitch slightly. `voice_bird_2` was dropped (saturated source).
+
 All files: 16-bit PCM WAV, mono, 44100 Hz. Processing common to every file:
 downmix to mono + resample with macOS `afconvert`, DC offset removal, cut to a
 single call (leading/trailing silence trimmed by an RMS threshold), 10 ms linear

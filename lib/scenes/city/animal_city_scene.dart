@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../input/input_normalizer.dart';
+import '../../design/tokens.dart';
 import '../common/fx.dart';
 import '../common/villagers.dart';
 
@@ -168,9 +169,9 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         _lastVoice[w.kind] = sound;
         _engine.hit(
           sound,
-          volume: 0.55,
-          // Gentle pitch variants so it never sounds identical twice.
-          speed: 0.94 + _random.nextDouble() * 0.12,
+          volume: 0.85,
+          // Pitched up a little: smaller, cuter-sounding animals, never twice identical.
+          speed: 1.12 + _random.nextDouble() * 0.12,
           pan: (w.cell.dx - w.cell.dy) / AnimalCityScene.mapSize,
         );
       }
@@ -276,8 +277,8 @@ class AnimalCitySceneState extends State<AnimalCityScene>
             -18 - _random.nextDouble() * 14,
           ),
           hearts
-              ? const Color(0xFFFF8FA3)
-              : pastel[_random.nextInt(pastel.length)],
+              ? Palette.coral
+              : Palette.accents[_random.nextInt(Palette.accents.length)],
           hearts,
         ),
       );
@@ -334,7 +335,7 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFBFE9FF), Color(0xFFE6DEFF)],
+          colors: [Color(0xFFFFE6C9), Palette.paper],
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
     _paintClouds(c, w);
@@ -354,7 +355,7 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       )
       ..lineTo(_iso(0, n.toDouble()).dx, _iso(0, n.toDouble()).dy + slab)
       ..close();
-    c.drawPath(left, _p(const Color(0xFFB59C86)));
+    c.drawPath(left, _p(const Color(0xFFC79A74)));
     final right = Path()
       ..moveTo(_iso(n.toDouble(), 0).dx, _iso(n.toDouble(), 0).dy)
       ..lineTo(
@@ -367,16 +368,16 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       )
       ..lineTo(_iso(n.toDouble(), 0).dx, _iso(n.toDouble(), 0).dy + slab)
       ..close();
-    c.drawPath(right, _p(const Color(0xFF9C8470)));
+    c.drawPath(right, _p(const Color(0xFFAD8260)));
 
     for (var i = 0; i < n; i++) {
       for (var j = 0; j < n; j++) {
         final path = i == 3 || j == 3;
         final color = path
-            ? const Color(0xFFE3CFB4)
+            ? const Color(0xFFF2D7B0)
             : (i + j).isEven
-            ? const Color(0xFFCDEBC0)
-            : const Color(0xFFBFE3B0);
+            ? Palette.light(Palette.leaf)
+            : Color.lerp(Palette.leaf, Palette.paper, 0.25)!;
         _tile(c, i, j, color);
       }
     }
@@ -426,7 +427,7 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       ..close();
     c.drawPath(path, _p(color));
     // Thin grout lines on the far edges.
-    final grout = _p(Color.lerp(color, const Color(0xFF6B6470), 0.15)!)
+    final grout = _p(Color.lerp(color, Palette.ink, 0.15)!)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     c.drawLine(a, b, grout);
@@ -447,14 +448,14 @@ class AnimalCitySceneState extends State<AnimalCityScene>
   void _paintWalls(Canvas c) {
     // (from, to, height, color, door, awning) in tile units along each edge.
     const leftWall = [
-      (0.0, 2.0, 50.0, Color(0xFFB5EAD7), false, false),
-      (2.0, 4.5, 58.0, Color(0xFFC7B6E3), true, false),
-      (4.5, 7.0, 44.0, Color(0xFFFFD3B4), false, false),
+      (0.0, 2.0, 50.0, Palette.mint, false, false),
+      (2.0, 4.5, 58.0, Palette.lilac, true, false),
+      (4.5, 7.0, 44.0, Palette.sun, false, false),
     ];
     const rightWall = [
-      (0.0, 2.5, 58.0, Color(0xFFA9D6F5), true, true),
-      (2.5, 5.0, 46.0, Color(0xFFFDF1A6), false, false),
-      (5.0, 7.0, 52.0, Color(0xFFFFB7C5), false, false),
+      (0.0, 2.5, 58.0, Palette.sky, true, true),
+      (2.5, 5.0, 46.0, Palette.lemon, false, false),
+      (5.0, 7.0, 52.0, Palette.pink, false, false),
     ];
     for (final (a, b, hgt, color, door, awning) in leftWall) {
       _facade(
@@ -501,14 +502,14 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       ..lineTo(at(u1, v1).dx, at(u1, v1).dy)
       ..lineTo(at(u0, v1).dx, at(u0, v1).dy)
       ..close();
-    final wall = Color.lerp(color, const Color(0xFF000000), shade)!;
+    final wall = Color.lerp(Palette.light(color), Palette.ink, shade)!;
     c.drawPath(quad(a, b, 0, height), _p(wall));
     c.drawPath(
       quad(a, b, height - 4, height),
-      _p(Color.lerp(wall, const Color(0xFF6B6470), 0.35)!),
+      _p(Color.lerp(wall, Palette.ink, 0.35)!),
     );
     final glass = _p(const Color(0xFFEAF7FF));
-    final frame = _p(Color.lerp(wall, const Color(0xFF6B6470), 0.3)!);
+    final frame = _p(Color.lerp(wall, Palette.ink, 0.3)!);
     // Windows on upper floors, centered in each tile-wide bay.
     for (var u = a + 0.25; u + 0.5 <= b; u += 1) {
       for (var v = 24.0; v + 10 < height - 6; v += 16) {
@@ -529,7 +530,7 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         final u0 = a + (b - a) * k / 6, u1 = a + (b - a) * (k + 1) / 6;
         c.drawPath(
           quad(u0, u1, 19, 24),
-          _p(k.isEven ? const Color(0xFFFF8FA3) : const Color(0xFFFFFFFF)),
+          _p(k.isEven ? Palette.coral : const Color(0xFFFFFFFF)),
         );
       }
     }
@@ -542,15 +543,19 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       case _Prop.tree:
         c.drawOval(
           Rect.fromCenter(center: Offset(x, y), width: 16, height: 6),
-          _p(const Color(0x33000000)),
+          _p(FlatShadow.color),
         );
         c.drawRect(
           Rect.fromLTWH(x - 2, y - 12, 4, 12),
           _p(const Color(0xFF9C7457)),
         );
-        c.drawCircle(Offset(x, y - 22), 11, _p(const Color(0xFF7CC08E)));
-        c.drawCircle(Offset(x - 5, y - 26), 7, _p(const Color(0xFF94D3A2)));
-        c.drawCircle(Offset(x + 4, y - 16), 6, _p(const Color(0xFF6AAE7C)));
+        c.drawCircle(Offset(x, y - 22), 11, _p(Palette.leaf));
+        c.drawCircle(Offset(x - 5, y - 26), 7, _p(Palette.light(Palette.leaf)));
+        c.drawCircle(
+          Offset(x + 4, y - 16),
+          6,
+          _p(Palette.inkFor(Palette.leaf)),
+        );
       case _Prop.fountain:
         c.drawOval(
           Rect.fromCenter(center: Offset(x, y), width: 26, height: 13),
@@ -558,7 +563,7 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         );
         c.drawOval(
           Rect.fromCenter(center: Offset(x, y), width: 20, height: 9),
-          _p(const Color(0xFF9BD8F2)),
+          _p(Palette.sky),
         );
         c.drawRect(
           Rect.fromLTWH(x - 1.5, y - 12, 3, 12),
@@ -588,38 +593,26 @@ class AnimalCitySceneState extends State<AnimalCityScene>
           Rect.fromLTWH(x - 9, y - 11, 18, 3),
           _p(const Color(0xFFB0835A)),
         );
-        c.drawRect(
-          Rect.fromLTWH(x - 8, y - 3, 2, 4),
-          _p(const Color(0xFF6B6470)),
-        );
-        c.drawRect(
-          Rect.fromLTWH(x + 6, y - 3, 2, 4),
-          _p(const Color(0xFF6B6470)),
-        );
+        c.drawRect(Rect.fromLTWH(x - 8, y - 3, 2, 4), _p(Palette.ink));
+        c.drawRect(Rect.fromLTWH(x + 6, y - 3, 2, 4), _p(Palette.ink));
       case _Prop.lamp:
-        c.drawRect(
-          Rect.fromLTWH(x - 1, y - 30, 2, 30),
-          _p(const Color(0xFF6B6470)),
-        );
-        c.drawRect(
-          Rect.fromLTWH(x - 3, y - 34, 6, 5),
-          _p(const Color(0xFFFFE49A)),
-        );
+        c.drawRect(Rect.fromLTWH(x - 1, y - 30, 2, 30), _p(Palette.ink));
+        c.drawRect(Rect.fromLTWH(x - 3, y - 34, 6, 5), _p(Palette.lemon));
         c.drawCircle(
           Offset(x, y - 32),
           8 + sin(_time * 2) * 0.8,
-          _p(const Color(0x33FFE49A)),
+          _p(Palette.lemon.withValues(alpha: 0.25)),
         );
       case _Prop.flowers:
         for (var k = 0; k < 7; k++) {
           final fx = x + ((k * 37) % 15) - 7, fy = y + ((k * 23) % 7) - 3;
           c.drawRect(
             Rect.fromLTWH(fx, fy - 2, 1, 3),
-            _p(const Color(0xFF6AAE7C)),
+            _p(Palette.inkFor(Palette.leaf)),
           );
           c.drawRect(
             Rect.fromLTWH(fx - 1, fy - 4, 3, 2),
-            _p(pastel[k % pastel.length]),
+            _p(Palette.accents[k % Palette.accents.length]),
           );
         }
     }
@@ -660,11 +653,11 @@ class AnimalCitySceneState extends State<AnimalCityScene>
 
   void _speechHeart(Canvas c, Offset at) {
     final x = at.dx.roundToDouble(), y = at.dy.roundToDouble();
-    final ink = _p(const Color(0xFF6B6470));
+    final ink = _p(Palette.ink);
     c.drawRect(Rect.fromLTWH(x - 7, y - 7, 15, 11), ink);
     c.drawRect(Rect.fromLTWH(x - 6, y - 6, 13, 9), _p(const Color(0xFFFFFFFF)));
     c.drawRect(Rect.fromLTWH(x - 4, y + 4, 2, 2), ink);
-    final heart = _p(const Color(0xFFFF8FA3));
+    final heart = _p(Palette.coral);
     c.drawRect(Rect.fromLTWH(x - 3, y - 4, 2, 2), heart);
     c.drawRect(Rect.fromLTWH(x + 1, y - 4, 2, 2), heart);
     c.drawRect(Rect.fromLTWH(x - 3, y - 3, 6, 2), heart);
