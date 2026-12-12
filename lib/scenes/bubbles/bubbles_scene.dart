@@ -146,14 +146,37 @@ class BubblesSceneState extends State<BubblesScene>
   Bubble? bubbleAt(Offset p) => _bubbleAt(p);
 
   Bubble? _bubbleAt(Offset p) {
+    // Touching the hills never reaches the bubbles hidden behind them.
+    if (_behindHills(p)) return null;
     // Newest first: they are drawn on top.
     for (final b in bubbles.reversed) {
-      if ((b.position - p).distance <= b.radius + BubblesScene.hitSlop) {
+      if (_visible(b) &&
+          (b.position - p).distance <= b.radius + BubblesScene.hitSlop) {
         return b;
       }
     }
     return null;
   }
+
+  /// Hill layers as (base height fraction, amplitude px, phase, color), front last.
+  static const _hills = [
+    (0.86, 26.0, 0.4, Palette.mint),
+    (0.92, 20.0, 2.1, Palette.leaf),
+  ];
+
+  double _hillY(double x, (double, double, double, Color) hill) {
+    final (base, amp, phase, _) = hill;
+    return _size.height * base + sin(x / _size.width * pi * 2.2 + phase) * amp;
+  }
+
+  /// Top of the hills (smallest y) at [x].
+  double _hillTop(double x) => _hills.map((h) => _hillY(x, h)).reduce(min);
+
+  bool _behindHills(Offset p) => !_size.isEmpty && p.dy > _hillTop(p.dx);
+
+  /// A bubble counts as visible once at least its upper half clears the hills.
+  bool _visible(Bubble b) =>
+      _size.isEmpty || b.position.dy - b.radius * 0.5 < _hillTop(b.position.dx);
 
   void _pop(Bubble b, {double volume = 0.5}) {
     bubbles.remove(b);
@@ -198,6 +221,15 @@ class BubblesSceneState extends State<BubblesScene>
   void onTap(TouchPoint p) {
     // Touching empty water always does something: a small bubble is born there.
     if (_popper.contains(p.id)) return;
+    if (_behindHills(p.position)) {
+      // Tapping the hills sends a new bubble up from behind them, right there.
+      _spawn(
+        Offset(p.position.dx, _hillTop(p.position.dx) + 30),
+        radius: 26 + _random.nextDouble() * 12,
+      );
+      _engine.hit('pop', volume: 0.15, speed: 1.8);
+      return;
+    }
     _spawn(p.position, radius: 24 + _random.nextDouble() * 10);
     _engine.hit('pop', volume: 0.15, speed: 2.2);
   }
@@ -217,7 +249,11 @@ class BubblesSceneState extends State<BubblesScene>
     HapticFeedback.mediumImpact();
     final reach = palm.radius + 90;
     final hit = bubbles
-        .where((b) => (b.position - palm.center).distance < reach + b.radius)
+        .where(
+          (b) =>
+              _visible(b) &&
+              (b.position - palm.center).distance < reach + b.radius,
+        )
         .toList();
     for (final b in hit) {
       _pop(b, volume: 0.35);
@@ -304,13 +340,11 @@ class BubblesSceneState extends State<BubblesScene>
 
   void _paintHills(Canvas canvas, Size size) {
     final h = size.height, w = size.width;
-    for (final (base, amp, phase, color) in [
-      (0.86, 26.0, 0.4, Palette.mint),
-      (0.92, 20.0, 2.1, Palette.leaf),
-    ]) {
+    for (final hill in _hills) {
+      final color = hill.$4;
       final path = Path()..moveTo(0, h);
       for (var x = 0.0; x <= w + 12; x += 12) {
-        path.lineTo(x, h * base + sin(x / w * pi * 2.2 + phase) * amp);
+        path.lineTo(x, _hillY(x, hill));
       }
       path
         ..lineTo(w, h)

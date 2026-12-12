@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kids_app/design/tokens.dart';
 import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
@@ -132,14 +133,30 @@ void main() {
     expect(find.byType(FreePlayScreen), findsOneWidget);
   });
 
-  testWidgets('menu skin chip cycles the free-play skin', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(home: SceneManager(initialSkin: AppSkins.all.first)),
-    );
-    expect(find.text('Estilo: ${AppSkins.all[0].id}'), findsOneWidget);
-    await tester.tap(find.byType(ActionChip));
-    await tester.pump();
-    expect(find.text('Estilo: ${AppSkins.all[1].id}'), findsOneWidget);
+  testWidgets('the slime face dodges a finger and comes back home', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: SlimeScene()));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final state = tester.state<SlimeSceneState>(find.byType(SlimeScene));
+    final home = state.facePosition!;
+    final g = await tester.startGesture(home + const Offset(30, 20));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect((state.facePosition! - home).distance, greaterThan(60));
+    expect(state.faceShown, greaterThan(0.5), reason: 'dodges, not hides');
+    await g.up();
+    for (var i = 0; i < 150; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect((state.facePosition! - home).distance, lessThan(8));
+    expect(state.faceShown, greaterThan(0.9));
   });
 
   testWidgets('a finger parts the slime and the gap closes after release', (
@@ -194,6 +211,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('villagers sit on the bench and stop to chat', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: AnimalCityScene(random: Random(1))),
+    );
+    final state = tester.state<AnimalCitySceneState>(
+      find.byType(AnimalCityScene),
+    );
+    final seen = <WalkerState>{};
+    for (var f = 0; f < 2400; f++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      seen.addAll(state.walkers.map((w) => w.state));
+    }
+    expect(seen, containsAll([WalkerState.sitting, WalkerState.chatting]));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bubbles hidden behind the hills cannot be popped', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: BubblesScene(random: Random(1))));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state<BubblesSceneState>(find.byType(BubblesScene));
+    // A bubble sitting low, fully behind the front hills (bottom of the screen).
+    const spot = Offset(196, 830);
+    final hidden = Bubble(spot, 40, 0, 0, Palette.sky);
+    state.bubbles.add(hidden);
+    final before = state.popped;
+    await tester.tapAt(spot);
+    await tester.pump();
+    expect(state.popped, before);
+    expect(state.bubbles.contains(hidden), isTrue);
+  });
+
   testWidgets('bubbles keep rising and pop when touched', (tester) async {
     await tester.pumpWidget(MaterialApp(home: BubblesScene(random: Random(1))));
     final state = tester.state<BubblesSceneState>(find.byType(BubblesScene));
@@ -202,8 +255,12 @@ void main() {
     }
     expect(state.bubbles, isNotEmpty);
     final screen = tester.getRect(find.byType(BubblesScene)).deflate(40);
+    // A bubble on screen and not hidden behind the hills.
     final spot = state.bubbles
-        .lastWhere((b) => screen.contains(b.position))
+        .lastWhere(
+          (b) =>
+              screen.contains(b.position) && state.bubbleAt(b.position) != null,
+        )
         .position;
     // Where bubbles overlap, the top-most one under the finger is the one that pops.
     final target = state.bubbleAt(spot)!;

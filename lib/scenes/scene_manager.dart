@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../audio/audio_engine.dart';
 import '../screens/free_play_screen.dart';
 import '../skins/app_skin.dart';
 import '../design/tokens.dart';
@@ -48,7 +49,6 @@ class SceneManager extends StatefulWidget {
 
 class _SceneManagerState extends State<SceneManager> {
   SceneInfo? _active;
-  late AppSkin _skin = widget.initialSkin;
 
   void _open(SceneInfo scene) {
     HapticFeedback.mediumImpact();
@@ -60,11 +60,6 @@ class _SceneManagerState extends State<SceneManager> {
     setState(() => _active = null);
   }
 
-  void _nextSkin() {
-    final all = AppSkins.all;
-    setState(() => _skin = all[(all.indexOf(_skin) + 1) % all.length]);
-  }
-
   @override
   Widget build(BuildContext context) {
     final active = _active;
@@ -73,34 +68,22 @@ class _SceneManagerState extends State<SceneManager> {
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: active == null
-            ? SceneMenu(
-                key: const ValueKey('menu'),
-                skin: _skin,
-                onOpen: _open,
-                onNextSkin: _nextSkin,
-              )
+            ? SceneMenu(key: const ValueKey('menu'), onOpen: _open)
             : SceneChrome(
                 key: ValueKey(active.id),
                 onHome: _home,
-                child: active.builder(_skin),
+                child: active.builder(widget.initialSkin),
               ),
       ),
     );
   }
 }
 
-/// Grid of big animated scene previews.
+/// Animated scene icons scattered along a path.
 class SceneMenu extends StatefulWidget {
-  const SceneMenu({
-    super.key,
-    required this.skin,
-    required this.onOpen,
-    required this.onNextSkin,
-  });
+  const SceneMenu({super.key, required this.onOpen});
 
-  final AppSkin skin;
   final ValueChanged<SceneInfo> onOpen;
-  final VoidCallback onNextSkin;
 
   @override
   State<SceneMenu> createState() => _SceneMenuState();
@@ -117,27 +100,61 @@ class _SceneMenuState extends State<SceneMenu>
   /// Hand-placed spots (fractions of the safe area) along a winding path, so icons look
   /// loosely scattered but stay balanced and well apart. One per scene, in catalog order.
   static const _portrait = [
-    Offset(0.29, 0.13),
-    Offset(0.72, 0.25),
-    Offset(0.27, 0.41),
-    Offset(0.71, 0.56),
-    Offset(0.30, 0.72),
-    Offset(0.71, 0.87),
+    Offset(0.28, 0.12),
+    Offset(0.73, 0.26),
+    Offset(0.27, 0.42),
+    Offset(0.72, 0.57),
+    Offset(0.29, 0.73),
+    Offset(0.72, 0.88),
   ];
   static const _landscape = [
-    Offset(0.11, 0.33),
-    Offset(0.27, 0.71),
-    Offset(0.43, 0.3),
-    Offset(0.58, 0.7),
+    Offset(0.1, 0.32),
+    Offset(0.26, 0.72),
+    Offset(0.42, 0.3),
+    Offset(0.58, 0.71),
     Offset(0.74, 0.32),
-    Offset(0.89, 0.69),
+    Offset(0.9, 0.7),
   ];
 
   /// Small fixed tilts so the arrangement feels hand-made.
   static const _tilts = [-0.06, 0.05, -0.03, 0.06, -0.05, 0.04];
 
+  /// Gentle background music while the menu is shown.
+  Voice? _music;
+  static const _musicVolume = 0.35;
+
+  @override
+  void initState() {
+    super.initState();
+    final engine = AudioEngine.instance;
+    engine.whenReady.then((_) {
+      if (!mounted || _music != null) return;
+      _music = engine.loop(
+        'menu_music',
+        volume: _musicVolume,
+        fadeIn: const Duration(seconds: 2),
+      );
+    });
+  }
+
+  void _stopMusic() {
+    final music = _music;
+    if (music == null) return;
+    AudioEngine.instance.release(
+      music,
+      fadeOut: const Duration(milliseconds: 500),
+    );
+    _music = null;
+  }
+
+  void _open(SceneInfo scene) {
+    _stopMusic();
+    widget.onOpen(scene);
+  }
+
   @override
   void dispose() {
+    _stopMusic();
     _clock.dispose();
     super.dispose();
   }
@@ -152,10 +169,26 @@ class _SceneMenuState extends State<SceneMenu>
             final landscape = box.maxWidth > box.maxHeight;
             final spots = landscape ? _landscape : _portrait;
             final side = landscape
-                ? min(box.maxHeight * 0.4, box.maxWidth * 0.16)
-                : min(box.maxWidth * 0.44, box.maxHeight * 0.17);
+                ? min(box.maxHeight * 0.46, box.maxWidth * 0.18)
+                : min(box.maxWidth * 0.52, box.maxHeight * 0.2);
+            final centers = [
+              for (final f in spots)
+                Offset(f.dx * box.maxWidth, f.dy * box.maxHeight),
+            ];
             return Stack(
               children: [
+                // A small world behind the icons: sky, hills, a path linking them and
+                // a shadow under each one.
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: MenuBackdropPainter(
+                      clock: _clock,
+                      centers: centers,
+                      iconSize: side,
+                      bobPhase: (i) => i * 1.3,
+                    ),
+                  ),
+                ),
                 const PaperGrain(),
                 for (var i = 0; i < sceneCatalog.length; i++)
                   Positioned(
@@ -169,19 +202,9 @@ class _SceneMenuState extends State<SceneMenu>
                       clock: _clock,
                       tilt: _tilts[i % _tilts.length],
                       bobPhase: i * 1.3,
-                      onTap: () => widget.onOpen(sceneCatalog[i]),
+                      onTap: () => _open(sceneCatalog[i]),
                     ),
                   ),
-                // Adult control, kept small and out of the way.
-                Positioned(
-                  right: 4,
-                  top: 0,
-                  child: ActionChip(
-                    label: Text('Estilo: ${widget.skin.id}'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: widget.onNextSkin,
-                  ),
-                ),
               ],
             );
           },

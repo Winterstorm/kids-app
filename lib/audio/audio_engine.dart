@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -29,9 +30,13 @@ class AudioEngine {
 
   final Map<String, AudioSource> _sources = {};
   final List<DateTime> _recentHits = [];
+  final Completer<void> _readyCompleter = Completer<void>();
   bool _ready = false;
 
   bool get ready => _ready;
+
+  /// Completes once [init] has loaded the sounds (never, if audio is unavailable).
+  Future<void> get whenReady => _readyCompleter.future;
 
   bool has(String name) => _sources.containsKey(name);
 
@@ -68,6 +73,7 @@ class AudioEngine {
         debugPrint('AudioEngine: ${missing.length} sounds not bundled');
       }
       _ready = true;
+      _readyCompleter.complete();
     } catch (e) {
       debugPrint('AudioEngine init failed: $e');
     }
@@ -214,6 +220,9 @@ class NotePicker {
   }
 }
 
+/// Recorded voice variants per animal (tool/sample_sources/, see CREDITS.md).
+const _voiceVariants = {'dog': 3, 'cat': 2, 'duck': 3, 'bird': 3, 'cow': 3};
+
 /// Every sound under assets/sounds/, by base name (see tool/gen_tones.dart).
 final allSoundNames = [
   for (var i = 0; i < 8; i++) 'note_$i',
@@ -227,11 +236,12 @@ final allSoundNames = [
   'slime_loop',
   'slime_blop',
   'breeze',
+  'menu_music',
   'pop',
   for (var i = 0; i < 3; i++) 'pop_$i',
-  for (final animal in ['duck', 'cat', 'dog', 'bird', 'cow']) ...[
+  for (final MapEntry(key: animal, value: variants)
+      in _voiceVariants.entries) ...[
     'voice_$animal',
-    // Bird has two variants (the third recording was dropped).
-    for (var i = 0; i < (animal == 'bird' ? 2 : 3); i++) 'voice_${animal}_$i',
+    for (var i = 0; i < variants; i++) 'voice_${animal}_$i',
   ],
 ];

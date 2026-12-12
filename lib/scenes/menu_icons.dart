@@ -352,3 +352,136 @@ class _HousePainter extends CustomPainter {
   @override
   bool shouldRepaint(_HousePainter oldDelegate) => false;
 }
+
+/// Background world for the menu: warm sky, drifting clouds, two layers of hills, a
+/// dotted crayon path winding through the icons, and a flat shadow under each icon that
+/// shrinks as the icon floats up.
+class MenuBackdropPainter extends CustomPainter {
+  MenuBackdropPainter({
+    required this.clock,
+    required this.centers,
+    required this.iconSize,
+    required this.bobPhase,
+  }) : super(repaint: clock);
+
+  final Animation<double> clock;
+  final List<Offset> centers;
+  final double iconSize;
+  final double Function(int index) bobPhase;
+
+  /// Same float as the icons (see _MenuIcon): 4 px at 1.1 rad/s.
+  double _bob(int i, double t) => sin(t * 1.1 + bobPhase(i));
+
+  static final Path _cloud = Path.combine(
+    PathOperation.union,
+    Path()
+      ..addOval(Rect.fromCircle(center: const Offset(-40, 10), radius: 32))
+      ..addOval(Rect.fromCircle(center: const Offset(40, 12), radius: 30)),
+    Path()
+      ..addOval(Rect.fromCircle(center: const Offset(0, -8), radius: 44))
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(-70, 0, 70, 42),
+          const Radius.circular(21),
+        ),
+      ),
+  );
+
+  Paint _stroke(Color c, double w) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = clock.value * 60;
+    final w = size.width, h = size.height;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFE6C9), Palette.paper],
+        ).createShader(Offset.zero & size),
+    );
+
+    // Clouds drift slowly; they sit behind everything.
+    for (final (y, speed, scale) in [(0.07, 5.0, 0.6), (0.5, 3.5, 0.45)]) {
+      final span = w + 200;
+      final x = span * ((t * speed / span + y * 2.3) % 1) - 100;
+      final m = Matrix4.identity()
+        ..translateByDouble(x, h * y, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1);
+      final cloud = _cloud.transform(m.storage);
+      canvas.drawPath(cloud, Paint()..color = const Color(0xFFFFFBF4));
+      canvas.drawPath(cloud, _stroke(const Color(0xFFEBCDAB), Line.width));
+    }
+
+    // Two hill layers: the far one lighter, the near one with an ink edge.
+    for (final (base, amp, freq, phase, color, outlined) in [
+      (0.8, 0.03, 1.6, 0.8, Palette.light(Palette.mint), false),
+      (0.9, 0.025, 2.4, 2.2, Palette.light(Palette.leaf), true),
+    ]) {
+      final path = Path()..moveTo(0, h);
+      for (var x = 0.0; x <= w + 12; x += 12) {
+        path.lineTo(x, h * base + sin(x / w * pi * freq + phase) * h * amp);
+      }
+      path
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+      if (outlined) {
+        canvas.drawPath(
+          path,
+          _stroke(Palette.inkFor(Palette.leaf), Line.width),
+        );
+      }
+    }
+
+    _paintPath(canvas);
+
+    for (var i = 0; i < centers.length; i++) {
+      // Shadow on the "ground" under each icon; smaller when the icon floats up.
+      // The icon moves down when the sine is positive (screen y grows downward).
+      final lift = (1 - _bob(i, t)) / 2; // 0 low .. 1 high
+      final c = centers[i] + Offset(0, iconSize * 0.48);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: iconSize * (0.62 - lift * 0.1),
+          height: iconSize * (0.1 - lift * 0.02),
+        ),
+        Paint()..color = FlatShadow.color,
+      );
+    }
+  }
+
+  /// Dotted crayon trail through the icon centers (Catmull-Rom curve), like a map.
+  void _paintPath(Canvas canvas) {
+    if (centers.length < 2) return;
+    final pts = [centers.first, ...centers, centers.last];
+    final path = Path()..moveTo(centers.first.dx, centers.first.dy);
+    for (var i = 1; i < pts.length - 2; i++) {
+      final p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2];
+      final c1 = p1 + (p2 - p0) / 6;
+      final c2 = p2 - (p3 - p1) / 6;
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+    }
+    final dot = Paint()..color = const Color(0xFFE2B98C);
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 16) {
+        final p = metric.getTangentForOffset(d)!.position;
+        // Skip dots hidden under an icon so the trail reads as going between them.
+        if (centers.any((c) => (c - p).distance < iconSize * 0.42)) continue;
+        canvas.drawCircle(p, 3.6, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(MenuBackdropPainter oldDelegate) =>
+      oldDelegate.iconSize != iconSize || oldDelegate.centers != centers;
+}

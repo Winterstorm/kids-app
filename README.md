@@ -5,8 +5,8 @@ Juego de "tocar y que pasen cosas" para niños de 6 meses a 3 años (Flutter, iO
 ## Correr
 
 ```bash
-flutter run                              # skin por defecto de "Juego libre": meadow
-flutter run --dart-define=SKIN=classic   # partir con otra skin
+flutter run                              # "Juego libre" usa la skin meadow
+flutter run --dart-define=SKIN=classic   # solo desarrollo: probar la skin classic
 dart run tool/gen_tones.dart             # regenerar todos los sonidos en assets/sounds/
 ```
 
@@ -40,7 +40,7 @@ animales y pops grabados son samples CC0 (originales en `tool/sample_sources/`, 
 `assets/sounds/CREDITS.md`); `dart run tool/soften_samples.dart` los suaviza y empareja su
 volumen percibido antes de copiarlos a `assets/sounds/`.
 
-La skin de "Juego libre" se cambia con el chip "Estilo" en su botón del menú.
+"Juego libre" usa la skin meadow; no hay selector de estilo en la app.
 
 ## Skins
 

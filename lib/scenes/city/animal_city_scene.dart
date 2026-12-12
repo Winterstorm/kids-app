@@ -10,11 +10,14 @@ import '../../design/tokens.dart';
 import '../common/fx.dart';
 import '../common/villagers.dart';
 
-enum WalkerState { walking, greeting }
+enum WalkerState { walking, greeting, sitting, chatting, looking }
+
+/// Little pixel icons that pop above a villager's head.
+enum Emote { heart, note, star, dots }
 
 typedef Tile = (int, int);
 
-/// One villager strolling tile to tile across the plaza.
+/// One villager strolling tile to tile along the street.
 class Walker {
   Walker(this.kind, this.from) : to = from;
 
@@ -33,11 +36,25 @@ class Walker {
   /// Smoothed pose values so state changes never pop.
   double wave = 0, talk = 0;
 
+  /// Per-villager offset so idle motions never sync up.
+  double phase = 0;
+  double nextBlink = 2, blinkLeft = 0;
+  Emote? emote;
+  double emoteLeft = 0, nextEmote = 6;
+
+  /// Who this villager is chatting with.
+  Walker? partner;
+  double sitCooldown = 4, chatCooldown = 3;
+  bool goingToSit = false;
+
   /// Seconds until this villager says its sound (staggers group greetings).
   double? voiceIn;
 
   /// Hit area in screen (logical) pixels, refreshed every frame.
   Rect bounds = Rect.zero;
+
+  /// Smoothed [cell] used for drawing: rounds corners and eases stops.
+  Offset? shown;
 
   /// Position in tile-center coordinates.
   Offset get cell {
@@ -56,8 +73,9 @@ class _Bit {
   static const life = 1.4;
 }
 
-/// La Ciudad de los Animalitos: an isometric pixel-art plaza (one room-like block of
-/// town seen from above) where chibi animal villagers stroll tile to tile. Touching one
+/// La Ciudad de los Animalitos: an isometric pixel-art street (seven tiles wide, running
+/// diagonally across the whole screen, shops along its far side) where chibi animal
+/// villagers stroll tile to tile. Touching one
 /// makes it stop, face the child, wave and say its sound, then walk on. Swipes leave
 /// pixel hearts and stars; a palm makes everyone nearby greet together.
 class AnimalCityScene extends StatefulWidget {
@@ -71,14 +89,25 @@ class AnimalCityScene extends StatefulWidget {
   static const hitSlop = 28.0;
 
   /// Tiles per second.
-  static const walkSpeed = 0.9;
+  static const walkSpeed = 0.9 * tempo;
 
-  static const mapSize = 7;
+  /// Global speed of the villagers' motion (walking, steps, idle and greeting
+  /// animations). 1 = original; lowered so the city feels calm.
+  static const tempo = 0.5;
+
+  /// Street width in tiles (the j axis). Its length (the i axis) has no fixed end: it
+  /// is drawn as far as the screen reaches, and villagers stay on the visible part.
+  static const streetWidth = 7;
   static const tileW = 28.0, tileH = 14.0;
   static const wallH = 58.0;
 
   /// Villager height in art pixels.
-  static const villagerH = 46.0;
+  static const villagerH = 40.0;
+
+  /// How long villagers sit, chat and look around, in seconds.
+  static const sitSeconds = 4.5;
+  static const chatSeconds = 3.0;
+  static const lookSeconds = 1.4;
 
   @override
   State<AnimalCityScene> createState() => AnimalCitySceneState();
@@ -91,22 +120,33 @@ class AnimalCitySceneState extends State<AnimalCityScene>
   late final Random _random = widget.random ?? Random();
   final _engine = AudioEngine.instance;
 
-  static const Map<Tile, _Prop> _props = {
-    (3, 3): _Prop.fountain,
-    (5, 1): _Prop.tree,
-    (1, 4): _Prop.tree,
-    (4, 5): _Prop.bench,
-    (1, 1): _Prop.lamp,
-    (6, 5): _Prop.flowers,
-  };
+  /// Props repeat along the street every few tiles; tile column 0 sits at the center of
+  /// the screen, with the fountain on its crossing.
+  static _Prop? _propAt(Tile t) {
+    final (i, j) = t;
+    if (j == 3 && i % 16 == 0) return _Prop.fountain;
+    final k = i % 8;
+    return switch ((k, j)) {
+      (3, 1) || (7, 5) => _Prop.tree,
+      (6, 1) || (2, 6) => _Prop.lamp,
+      (4, 5) => _Prop.bench,
+      (5, 6) || (1, 0) => _Prop.flowers,
+      _ => null,
+    };
+  }
 
-  late final List<Walker> walkers = [
-    Walker(AnimalKind.dog, (0, 3)),
-    Walker(AnimalKind.cat, (5, 3)),
-    Walker(AnimalKind.duck, (3, 0)),
-    Walker(AnimalKind.bird, (3, 6)),
+  /// Walkway tiles: the middle lane plus a crossing every 8 tiles.
+  static bool _isPath(int i, int j) => j == 3 || i % 8 == 0;
+
+  late final List<Walker> walkers = _initialWalkers();
+
+  List<Walker> _initialWalkers() => [
+    Walker(AnimalKind.dog, (-5, 3)),
+    Walker(AnimalKind.cat, (4, 3)),
+    Walker(AnimalKind.duck, (-2, 1)),
+    Walker(AnimalKind.bird, (1, 5)),
     Walker(AnimalKind.cow, (6, 2)),
-  ];
+  ]..forEach((w) => w.phase = _random.nextDouble() * 2 * pi);
   final List<_Bit> _bits = [];
   final Map<AnimalKind, String> _lastVoice = {};
   double _time = 0;
@@ -115,6 +155,9 @@ class AnimalCitySceneState extends State<AnimalCityScene>
   /// Logical px per art pixel, and the art-space origin (top corner of tile 0,0).
   double _px = 2;
   Offset _origin = Offset.zero;
+
+  /// Size of the last painted frame; empty until the first layout.
+  Size _screen = Size.zero;
 
   @override
   void tick(double dt) {
@@ -130,11 +173,51 @@ class AnimalCitySceneState extends State<AnimalCityScene>
   }
 
   void _tickWalker(Walker w, double dt) {
+    final target = w.cell;
+    final shown = w.shown ?? target;
+    // Exponential smoothing (~0.12 s): turns become curves, stops become soft.
+    w.shown = shown + (target - shown) * (1 - exp(-dt / 0.12));
     w.stateTime += dt;
+    w.sitCooldown -= dt;
+    w.chatCooldown -= dt;
     final greeting = w.state == WalkerState.greeting;
-    if (greeting && w.stateTime > AnimalCityScene.greetSeconds) {
+    final done = switch (w.state) {
+      WalkerState.greeting => w.stateTime > AnimalCityScene.greetSeconds,
+      WalkerState.sitting => w.stateTime > AnimalCityScene.sitSeconds,
+      WalkerState.chatting => w.stateTime > AnimalCityScene.chatSeconds,
+      WalkerState.looking => w.stateTime > AnimalCityScene.lookSeconds,
+      WalkerState.walking => false,
+    };
+    if (done) {
+      if (w.state == WalkerState.sitting) w.sitCooldown = 12;
+      if (w.state == WalkerState.chatting) w.chatCooldown = 8;
       w.state = WalkerState.walking;
       w.stateTime = 0;
+      w.partner = null;
+    }
+    if (w.state == WalkerState.chatting) {
+      // Take turns "talking" in little icons.
+      final turn = (w.stateTime / 0.75).floor();
+      final mine = turn.isEven == (w.kind.index < (w.partner?.kind.index ?? 0));
+      if (mine && w.emote == null) {
+        _showEmote(w, _random.nextBool() ? Emote.note : Emote.heart);
+      }
+    }
+
+    // Blink every few seconds.
+    w.nextBlink -= dt;
+    w.blinkLeft = max(0, w.blinkLeft - dt);
+    if (w.nextBlink <= 0) {
+      w.blinkLeft = 0.13;
+      w.nextBlink = 2.2 + _random.nextDouble() * 3;
+    }
+    // Now and then a small thought pops up.
+    w.emoteLeft = max(0, w.emoteLeft - dt);
+    if (w.emoteLeft == 0) w.emote = null;
+    w.nextEmote -= dt;
+    if (w.nextEmote <= 0 && w.state == WalkerState.walking) {
+      _showEmote(w, Emote.values[_random.nextInt(Emote.values.length)]);
+      w.nextEmote = 7 + _random.nextDouble() * 8;
     }
     if (w.state == WalkerState.walking) {
       if (w.from == w.to) {
@@ -142,11 +225,14 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         if (w.idle <= 0) _chooseNext(w);
       } else {
         w.progress += AnimalCityScene.walkSpeed * dt;
-        w.walkPhase += dt * 9;
+        w.walkPhase += dt * 9 * AnimalCityScene.tempo;
         if (w.progress >= 1) {
+          final leftover = w.progress - 1;
           w.from = w.to;
           w.progress = 0;
-          _chooseNext(w);
+          _arrive(w);
+          // Keep the extra distance so walking straight on has no hitch.
+          if (w.to != w.from) w.progress = leftover;
         }
       }
     }
@@ -170,18 +256,46 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         _engine.hit(
           sound,
           volume: 0.85,
-          // Pitched up a little: smaller, cuter-sounding animals, never twice identical.
-          speed: 1.12 + _random.nextDouble() * 0.12,
-          pan: (w.cell.dx - w.cell.dy) / AnimalCityScene.mapSize,
+          // Tiny pitch variation so it never sounds identical twice; the cartoon,
+          // toy and voice samples are already cute, so no big shift.
+          speed: 0.97 + _random.nextDouble() * 0.1,
+          pan: _screen.width > 0
+              ? w.bounds.center.dx / _screen.width * 2 - 1
+              : 0,
         );
       }
     }
   }
 
+  static bool _isBench(Tile t) => _propAt(t) == _Prop.bench;
+
+  static const _items = {
+    AnimalKind.bird: VillagerItem.balloon,
+    AnimalKind.duck: VillagerItem.iceCream,
+    AnimalKind.cow: VillagerItem.flower,
+  };
+
+  /// Whether a villager standing on [t] is fully visible and clear of the home button.
+  bool _onScreen(Tile t) {
+    if (_screen.isEmpty) return t.$1.abs() <= 3;
+    final feet = _iso(t.$1 + 0.5, t.$2 + 0.5) * _px;
+    final head = feet.dy - AnimalCityScene.villagerH * _px;
+    if (feet.dx < 48 || feet.dx > _screen.width - 48) return false;
+    if (head < 8 || feet.dy > _screen.height - 12) return false;
+    return !(feet.dx < 130 && head < 110);
+  }
+
+  static int _fromCenter(Tile t) => t.$1.abs() + (t.$2 - 3).abs();
+
   bool _free(Tile t, Walker self) {
-    const n = AnimalCityScene.mapSize;
-    if (t.$1 < 0 || t.$2 < 0 || t.$1 >= n || t.$2 >= n) return false;
-    if (_props.containsKey(t)) return false;
+    if (t.$2 < 0 || t.$2 >= AnimalCityScene.streetWidth) return false;
+    if (!_onScreen(t)) {
+      // A villager left off-screen (e.g. after a rotation) may still walk back in.
+      final stranded = !_onScreen(self.from);
+      if (!stranded || _fromCenter(t) >= _fromCenter(self.from)) return false;
+    }
+    final prop = _propAt(t);
+    if (prop != null && !(prop == _Prop.bench && self.goingToSit)) return false;
     return !walkers.any((o) => o != self && (o.from == t || o.to == t));
   }
 
@@ -204,8 +318,71 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     w.idle = 0.6;
   }
 
+  void _showEmote(Walker w, Emote e) {
+    w.emote = e;
+    w.emoteLeft = 1.3;
+  }
+
+  /// Decides what a villager does on reaching a tile: sit, chat, look around or walk on.
+  void _arrive(Walker w) {
+    if (w.goingToSit && _isBench(w.from)) {
+      w.goingToSit = false;
+      w.state = WalkerState.sitting;
+      w.stateTime = 0;
+      return;
+    }
+    // Next to a bench and it's free: go sit.
+    final (fi, fj) = w.from;
+    final bench = [
+      (fi + 1, fj),
+      (fi - 1, fj),
+      (fi, fj + 1),
+      (fi, fj - 1),
+    ].where(_isBench).firstOrNull;
+    if (bench != null && w.sitCooldown <= 0 && _random.nextDouble() < 0.6) {
+      w.goingToSit = true;
+      if (_free(bench, w)) {
+        w.to = bench;
+        w.heading = (bench.$1 - fi, bench.$2 - fj);
+        return;
+      }
+      w.goingToSit = false;
+    }
+    // A friend right next door who's not busy: stop and chat.
+    if (w.chatCooldown <= 0) {
+      for (final o in walkers) {
+        if (o == w || o.state != WalkerState.walking || o.chatCooldown > 0) {
+          continue;
+        }
+        final settled = o.from == o.to || o.progress < 0.2;
+        final d = (o.from.$1 - w.from.$1).abs() + (o.from.$2 - w.from.$2).abs();
+        if (!settled || d != 1 || _random.nextDouble() > 0.7) continue;
+        o
+          ..to = o.from
+          ..progress = 0;
+        for (final (a, b) in [(w, o), (o, w)]) {
+          a
+            ..state = WalkerState.chatting
+            ..stateTime = 0
+            ..partner = b
+            ..heading = (b.from.$1 - a.from.$1, b.from.$2 - a.from.$2);
+        }
+        return;
+      }
+    }
+    if (_random.nextDouble() < 0.15) {
+      w.state = WalkerState.looking;
+      w.stateTime = 0;
+      return;
+    }
+    _chooseNext(w);
+  }
+
   void _greet(Walker w, {double delay = 0}) {
     if (w.state == WalkerState.greeting && w.stateTime < 0.6) return;
+    w.partner?.partner = null;
+    w.partner = null;
+    w.goingToSit = false;
     w.state = WalkerState.greeting;
     w.stateTime = 0;
     w.voiceIn = delay;
@@ -299,22 +476,35 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     ..color = c
     ..isAntiAlias = false;
 
+  /// Tile columns (i) that reach the screen, from the last layout.
+  int _iLo = -4, _iHi = 4;
+
   void _paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    const n = AnimalCityScene.mapSize;
-    const worldW = n * AnimalCityScene.tileW;
-    const worldH = AnimalCityScene.wallH + 10 + n * AnimalCityScene.tileH + 8;
+    _screen = size;
+    const n = AnimalCityScene.streetWidth;
+    const tw = AnimalCityScene.tileW, th = AnimalCityScene.tileH;
+    // Same scale the old 7x7 plaza had, so the street is as wide as that square was.
+    const worldW = n * tw;
+    const worldH = AnimalCityScene.wallH + 10 + n * th + 8;
     _px = min(size.width / (worldW + 12), size.height / (worldH + 40));
     final artW = (size.width / _px).ceil();
     final artH = (size.height / _px).ceil();
+    // Street center (column 0, middle lane) at the screen center, nudged down so the
+    // shops above it and the slab below it are balanced vertically.
+    const center = Offset(-3 * tw / 2, 4 * th / 2);
+    const wallsAbove = (AnimalCityScene.wallH - 6) / 2;
     _origin = Offset(
-      (artW / 2).floorToDouble(),
-      ((artH - worldH) / 2 + AnimalCityScene.wallH + 10).floorToDouble(),
+      (artW / 2 - center.dx).floorToDouble(),
+      (artH / 2 + wallsAbove - center.dy).floorToDouble(),
     );
+    // Columns whose tiles can touch the screen (screen x = origin + (i - j) * tw / 2).
+    _iLo = ((-tw - _origin.dx) / (tw / 2)).floor() - 1;
+    _iHi = ((artW + tw - _origin.dx) / (tw / 2)).ceil() + n;
 
+    // 1. Ground, walls and floor as one low-resolution pixel image.
     final recorder = ui.PictureRecorder();
-    final art = Canvas(recorder);
-    _paintWorld(art, artW.toDouble(), artH.toDouble());
+    _paintGround(Canvas(recorder), artW.toDouble(), artH.toDouble());
     final picture = recorder.endRecording();
     final image = picture.toImageSync(artW, artH);
     canvas.drawImageRect(
@@ -325,10 +515,151 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     );
     image.dispose();
     picture.dispose();
+
+    // 2. Props and villagers, depth-sorted. Each is its own little pixel sprite placed
+    //    at a sub-pixel screen position, so movement is smooth while the look stays
+    //    pixel art.
+    final items = <(double, void Function())>[
+      for (var i = _iLo; i <= _iHi; i++)
+        for (var j = 0; j < n; j++)
+          if (_propAt((i, j)) case final prop?)
+            (i + j + 1.0, () => _propSprite(canvas, (i, j), prop)),
+      for (final wk in walkers)
+        // +0.01 keeps a villager sitting on the bench in front of it.
+        (_depth(wk) + 0.01, () => _walkerSprite(canvas, wk)),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final item in items) {
+      item.$2();
+    }
+
+    // 3. Hearts and stars, in screen space so they float smoothly.
+    for (final bit in _bits) {
+      final fade = 1 - bit.age / _Bit.life;
+      final paint = _p(bit.color.withValues(alpha: fade));
+      final rects = bit.heart
+          ? const [
+              Rect.fromLTWH(-2, -1, 2, 2),
+              Rect.fromLTWH(1, -1, 2, 2),
+              Rect.fromLTWH(-2, 0, 5, 2),
+              Rect.fromLTWH(-1, 2, 3, 1),
+              Rect.fromLTWH(0, 3, 1, 1),
+            ]
+          : const [Rect.fromLTWH(-1, -2, 1, 5), Rect.fromLTWH(-3, 0, 5, 1)];
+      for (final r in rects) {
+        final art = r.shift(bit.pos);
+        canvas.drawRect(
+          Rect.fromLTWH(
+            art.left * _px,
+            art.top * _px,
+            art.width * _px,
+            art.height * _px,
+          ),
+          paint,
+        );
+      }
+    }
   }
 
-  void _paintWorld(Canvas c, double w, double h) {
-    const n = AnimalCityScene.mapSize;
+  double _depth(Walker w) {
+    final c = w.shown ?? w.cell;
+    return c.dx + c.dy;
+  }
+
+  /// Renders [draw] (anchored at its local origin) into a small pixel image and places it
+  /// so that the anchor lands on [artAnchor], which may be fractional.
+  void _sprite(
+    Canvas screen,
+    Offset artAnchor,
+    Size box,
+    Offset anchorInBox,
+    void Function(Canvas c) draw, {
+    ui.Image? cached,
+  }) {
+    var image = cached;
+    ui.Picture? picture;
+    if (image == null) {
+      final recorder = ui.PictureRecorder();
+      final c = Canvas(recorder)..translate(anchorInBox.dx, anchorInBox.dy);
+      draw(c);
+      picture = recorder.endRecording();
+      image = picture.toImageSync(box.width.toInt(), box.height.toInt());
+    }
+    final topLeft = (artAnchor - anchorInBox) * _px;
+    screen.drawImageRect(
+      image,
+      Offset.zero & box,
+      topLeft & (box * _px),
+      Paint()..filterQuality = FilterQuality.none,
+    );
+    if (cached == null) {
+      image.dispose();
+      picture?.dispose();
+    }
+  }
+
+  static const _propBox = Size(44, 56);
+  static const _propAnchor = Offset(22, 48);
+  static const _walkerBox = Size(72, 124);
+  static const _walkerAnchor = Offset(36, 112);
+
+  /// Static props never change, so their sprites are rendered once.
+  final Map<_Prop, ui.Image> _propCache = {};
+
+  @override
+  void dispose() {
+    for (final image in _propCache.values) {
+      image.dispose();
+    }
+    super.dispose();
+  }
+
+  void _propSprite(Canvas screen, Tile t, _Prop prop) {
+    final anchor = _iso(t.$1 + 0.5, t.$2 + 0.5);
+    final animated = prop == _Prop.fountain || prop == _Prop.lamp;
+    if (!animated && !_propCache.containsKey(prop)) {
+      final recorder = ui.PictureRecorder();
+      final c = Canvas(recorder)..translate(_propAnchor.dx, _propAnchor.dy);
+      _paintProp(c, prop);
+      final picture = recorder.endRecording();
+      _propCache[prop] = picture.toImageSync(
+        _propBox.width.toInt(),
+        _propBox.height.toInt(),
+      );
+      picture.dispose();
+    }
+    _sprite(
+      screen,
+      anchor,
+      _propBox,
+      _propAnchor,
+      (c) => _paintProp(c, prop),
+      cached: animated ? null : _propCache[prop],
+    );
+  }
+
+  void _walkerSprite(Canvas screen, Walker w) {
+    final cell = w.shown ?? w.cell;
+    final sitting = w.state == WalkerState.sitting;
+    // On the bench, the seat is a little above the tile.
+    final anchor = _iso(cell.dx, cell.dy) + Offset(0, sitting ? -5 : 0);
+    _sprite(
+      screen,
+      anchor,
+      _walkerBox,
+      _walkerAnchor,
+      (c) => _paintWalker(c, w),
+    );
+    const hgt = AnimalCityScene.villagerH;
+    w.bounds = Rect.fromLTRB(
+      (anchor.dx - hgt * 0.38) * _px,
+      (anchor.dy - hgt * 1.02) * _px,
+      (anchor.dx + hgt * 0.38) * _px,
+      (anchor.dy + 2) * _px,
+    );
+  }
+
+  void _paintGround(Canvas c, double w, double h) {
+    const n = AnimalCityScene.streetWidth;
     c.drawRect(
       Rect.fromLTWH(0, 0, w, h),
       Paint()
@@ -339,77 +670,32 @@ class AnimalCitySceneState extends State<AnimalCityScene>
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
     _paintClouds(c, w);
-    _paintWalls(c);
+    _paintWalls(c, w);
 
-    // Floor slab sides (the room "floats" like a diorama).
+    // Slab side along the near edge (the street "floats" like a diorama).
     const slab = 6.0;
-    final left = Path()
-      ..moveTo(_iso(0, n.toDouble()).dx, _iso(0, n.toDouble()).dy)
-      ..lineTo(
-        _iso(n.toDouble(), n.toDouble()).dx,
-        _iso(n.toDouble(), n.toDouble()).dy,
-      )
-      ..lineTo(
-        _iso(n.toDouble(), n.toDouble()).dx,
-        _iso(n.toDouble(), n.toDouble()).dy + slab,
-      )
-      ..lineTo(_iso(0, n.toDouble()).dx, _iso(0, n.toDouble()).dy + slab)
-      ..close();
-    c.drawPath(left, _p(const Color(0xFFC79A74)));
-    final right = Path()
-      ..moveTo(_iso(n.toDouble(), 0).dx, _iso(n.toDouble(), 0).dy)
-      ..lineTo(
-        _iso(n.toDouble(), n.toDouble()).dx,
-        _iso(n.toDouble(), n.toDouble()).dy,
-      )
-      ..lineTo(
-        _iso(n.toDouble(), n.toDouble()).dx,
-        _iso(n.toDouble(), n.toDouble()).dy + slab,
-      )
-      ..lineTo(_iso(n.toDouble(), 0).dx, _iso(n.toDouble(), 0).dy + slab)
-      ..close();
-    c.drawPath(right, _p(const Color(0xFFAD8260)));
+    final a = _iso(_iLo.toDouble(), n.toDouble());
+    final b = _iso(_iHi + 1.0, n.toDouble());
+    c.drawPath(
+      Path()
+        ..moveTo(a.dx, a.dy)
+        ..lineTo(b.dx, b.dy)
+        ..lineTo(b.dx, b.dy + slab)
+        ..lineTo(a.dx, a.dy + slab)
+        ..close(),
+      _p(const Color(0xFFC79A74)),
+    );
 
-    for (var i = 0; i < n; i++) {
+    final visible = Rect.fromLTWH(0, 0, w, h).inflate(AnimalCityScene.tileW);
+    for (var i = _iLo; i <= _iHi; i++) {
       for (var j = 0; j < n; j++) {
-        final path = i == 3 || j == 3;
-        final color = path
+        if (!visible.contains(_iso(i + 0.5, j + 0.5))) continue;
+        final color = _isPath(i, j)
             ? const Color(0xFFF2D7B0)
             : (i + j).isEven
             ? Palette.light(Palette.leaf)
             : Color.lerp(Palette.leaf, Palette.paper, 0.25)!;
         _tile(c, i, j, color);
-      }
-    }
-
-    // Depth-sorted props and villagers.
-    final items = <(double, void Function())>[
-      for (final e in _props.entries)
-        (e.key.$1 + e.key.$2 + 1.0, () => _paintProp(c, e.key, e.value)),
-      for (final wk in walkers)
-        (wk.cell.dx + wk.cell.dy, () => _paintWalker(c, wk)),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    for (final item in items) {
-      item.$2();
-    }
-
-    for (final b in _bits) {
-      final fade = 1 - b.age / _Bit.life;
-      final paint = _p(b.color.withValues(alpha: fade));
-      final x = b.pos.dx.roundToDouble(), y = b.pos.dy.roundToDouble();
-      if (b.heart) {
-        for (final r in const [
-          Rect.fromLTWH(-2, -1, 2, 2),
-          Rect.fromLTWH(1, -1, 2, 2),
-          Rect.fromLTWH(-2, 0, 5, 2),
-          Rect.fromLTWH(-1, 2, 3, 1),
-          Rect.fromLTWH(0, 3, 1, 1),
-        ]) {
-          c.drawRect(r.shift(Offset(x, y)), paint);
-        }
-      } else {
-        c.drawRect(Rect.fromLTWH(x - 1, y - 2, 1, 5), paint);
-        c.drawRect(Rect.fromLTWH(x - 3, y, 5, 1), paint);
       }
     }
   }
@@ -444,44 +730,41 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     }
   }
 
-  /// Two back walls of building facades rising from the far floor edges.
-  void _paintWalls(Canvas c) {
-    // (from, to, height, color, door, awning) in tile units along each edge.
-    const leftWall = [
-      (0.0, 2.0, 50.0, Palette.mint, false, false),
-      (2.0, 4.5, 58.0, Palette.lilac, true, false),
-      (4.5, 7.0, 44.0, Palette.sun, false, false),
+  /// A row of building facades rising from the far edge of the street, repeating a
+  /// fixed pattern so every column always shows the same shop.
+  void _paintWalls(Canvas c, double w) {
+    // (width, height, color, door, awning); widths add up to [period] tiles.
+    const block = [
+      (2.5, 58.0, Palette.sky, true, true),
+      (2.5, 46.0, Palette.lemon, false, false),
+      (2.0, 52.0, Palette.pink, false, false),
+      (2.0, 50.0, Palette.mint, true, false),
+      (2.5, 58.0, Palette.lilac, true, true),
+      (2.5, 44.0, Palette.sun, false, false),
     ];
-    const rightWall = [
-      (0.0, 2.5, 58.0, Palette.sky, true, true),
-      (2.5, 5.0, 46.0, Palette.lemon, false, false),
-      (5.0, 7.0, 52.0, Palette.pink, false, false),
-    ];
-    for (final (a, b, hgt, color, door, awning) in leftWall) {
-      _facade(
-        c,
-        (u, v) => _iso(0, u) - Offset(0, v),
-        a,
-        b,
-        hgt,
-        color,
-        door,
-        awning,
-        shade: 0.08,
-      );
-    }
-    for (final (a, b, hgt, color, door, awning) in rightWall) {
-      _facade(
-        c,
-        (u, v) => _iso(u, 0) - Offset(0, v),
-        a,
-        b,
-        hgt,
-        color,
-        door,
-        awning,
-        shade: 0,
-      );
+    const period = 14.0;
+    // Facade x for column u is origin + u * tileW / 2.
+    const half = AnimalCityScene.tileW / 2;
+    final uLo = (-_origin.dx - AnimalCityScene.tileW) / half;
+    final uHi = (w - _origin.dx + AnimalCityScene.tileW) / half;
+    var u = (uLo / period).floor() * period;
+    while (u < uHi) {
+      for (final (width, hgt, color, door, awning) in block) {
+        if (u + width > uLo && u < uHi) {
+          _facade(
+            c,
+            (x, v) => _iso(x, 0) - Offset(0, v),
+            u,
+            u + width,
+            hgt,
+            color,
+            door,
+            awning,
+            shade: 0,
+          );
+        }
+        u += width;
+      }
     }
   }
 
@@ -504,6 +787,12 @@ class AnimalCitySceneState extends State<AnimalCityScene>
       ..close();
     final wall = Color.lerp(Palette.light(color), Palette.ink, shade)!;
     c.drawPath(quad(a, b, 0, height), _p(wall));
+    c.drawPath(
+      quad(a, b, 0, height),
+      _p(Palette.ink.withValues(alpha: 0.55))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
     c.drawPath(
       quad(a, b, height - 4, height),
       _p(Color.lerp(wall, Palette.ink, 0.35)!),
@@ -536,9 +825,9 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     }
   }
 
-  void _paintProp(Canvas c, Tile t, _Prop prop) {
-    final ctr = _iso(t.$1 + 0.5, t.$2 + 0.5);
-    final x = ctr.dx.roundToDouble(), y = ctr.dy.roundToDouble();
+  /// Draws [prop] with its tile center at the canvas origin.
+  void _paintProp(Canvas c, _Prop prop) {
+    const x = 0.0, y = 0.0;
     switch (prop) {
       case _Prop.tree:
         c.drawOval(
@@ -618,51 +907,90 @@ class AnimalCitySceneState extends State<AnimalCityScene>
     }
   }
 
+  /// Draws [w] with its feet at the canvas origin.
   void _paintWalker(Canvas c, Walker w) {
-    final cell = w.cell;
-    final feet = _iso(cell.dx, cell.dy);
+    final sitting = w.state == WalkerState.sitting;
+    const feet = Offset.zero;
     final greeting = w.state == WalkerState.greeting;
+    final chatting = w.state == WalkerState.chatting;
+    final looking = w.state == WalkerState.looking;
+    final moving = w.state == WalkerState.walking && w.from != w.to;
     final (di, dj) = w.heading;
     final towardViewer = di > 0 || dj > 0;
-    final right = di > 0 || dj < 0;
+    var right = di > 0 || dj < 0;
+    // Looking around: turn the other way halfway through.
+    if (looking && w.stateTime > AnimalCityScene.lookSeconds / 2) {
+      right = !right;
+    }
+    // Villager-local clock, slowed by the scene tempo.
+    final t = (_time + w.phase) * AnimalCityScene.tempo;
+    final tilt = switch (w.state) {
+      WalkerState.chatting => 0.14 * sin(t * 2.4),
+      WalkerState.looking || WalkerState.sitting => 0.1 * sin(t * 0.9),
+      _ => 0.0,
+    };
     const hgt = AnimalCityScene.villagerH;
     paintVillager(
       c,
       w.kind,
-      Offset(feet.dx.roundToDouble(), feet.dy.roundToDouble()),
+      feet,
       hgt,
       VillagerPose(
-        walkPhase: greeting ? 0 : w.walkPhase,
+        walkPhase: w.walkPhase,
+        moving: moving,
         wave: w.wave,
-        talk: w.talk * (0.5 + 0.5 * sin(_time * 20)).abs(),
+        talk:
+            w.talk *
+            (0.5 + 0.5 * sin(_time * 20 * AnimalCityScene.tempo)).abs(),
         facingRight: right,
-        facingViewer: greeting || towardViewer,
+        facingViewer: greeting || sitting || chatting || towardViewer,
+        blink: w.blinkLeft > 0,
+        breathe: sin(t * 2),
+        headTilt: tilt,
+        sitting: sitting,
+        item: _items[w.kind] ?? VillagerItem.none,
       ),
-      time: _time,
+      time: t,
     );
+    final above = feet + const Offset(10, -hgt - 8);
     if (greeting && w.stateTime < AnimalCityScene.greetSeconds - 0.3) {
-      _speechHeart(c, feet + const Offset(10, -hgt - 6));
+      _emoteBubble(c, above, Emote.heart);
+    } else if (w.emote != null) {
+      _emoteBubble(c, above, w.emote!);
     }
-    w.bounds = Rect.fromLTRB(
-      (feet.dx - hgt * 0.38) * _px,
-      (feet.dy - hgt * 1.02) * _px,
-      (feet.dx + hgt * 0.38) * _px,
-      (feet.dy + 2) * _px,
-    );
   }
 
-  void _speechHeart(Canvas c, Offset at) {
+  /// A tiny speech bubble with a pixel icon inside.
+  void _emoteBubble(Canvas c, Offset at, Emote e) {
     final x = at.dx.roundToDouble(), y = at.dy.roundToDouble();
     final ink = _p(Palette.ink);
     c.drawRect(Rect.fromLTWH(x - 7, y - 7, 15, 11), ink);
     c.drawRect(Rect.fromLTWH(x - 6, y - 6, 13, 9), _p(const Color(0xFFFFFFFF)));
     c.drawRect(Rect.fromLTWH(x - 4, y + 4, 2, 2), ink);
-    final heart = _p(Palette.coral);
-    c.drawRect(Rect.fromLTWH(x - 3, y - 4, 2, 2), heart);
-    c.drawRect(Rect.fromLTWH(x + 1, y - 4, 2, 2), heart);
-    c.drawRect(Rect.fromLTWH(x - 3, y - 3, 6, 2), heart);
-    c.drawRect(Rect.fromLTWH(x - 2, y - 1, 4, 1), heart);
-    c.drawRect(Rect.fromLTWH(x - 1, y, 2, 1), heart);
+    void px(double dx, double dy, double w, double h, Color color) =>
+        c.drawRect(Rect.fromLTWH(x + dx, y + dy, w, h), _p(color));
+    switch (e) {
+      case Emote.heart:
+        px(-3, -4, 2, 2, Palette.coral);
+        px(1, -4, 2, 2, Palette.coral);
+        px(-3, -3, 6, 2, Palette.coral);
+        px(-2, -1, 4, 1, Palette.coral);
+        px(-1, 0, 2, 1, Palette.coral);
+      case Emote.note:
+        px(1, -5, 1, 5, Palette.lilac);
+        px(-2, -1, 3, 2, Palette.lilac);
+        px(2, -5, 2, 1, Palette.lilac);
+        px(3, -4, 1, 1, Palette.lilac);
+      case Emote.star:
+        px(-1, -5, 2, 6, Palette.sun);
+        px(-4, -3, 8, 2, Palette.sun);
+        px(-3, 0, 2, 1, Palette.sun);
+        px(1, 0, 2, 1, Palette.sun);
+      case Emote.dots:
+        for (final dx in [-4.0, -1.0, 2.0]) {
+          px(dx, -2, 2, 2, Palette.ink);
+        }
+    }
   }
 
   @override

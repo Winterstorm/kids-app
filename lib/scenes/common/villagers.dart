@@ -53,18 +53,30 @@ const _ink = Palette.ink;
 const _blush = Color(0xFFF7A8B8);
 const _beak = Palette.sun;
 
+/// Something a villager carries in its near hand.
+enum VillagerItem { none, balloon, iceCream, flower }
+
 /// Pose for one frame of a villager.
 class VillagerPose {
   const VillagerPose({
     this.walkPhase = 0,
+    this.moving = false,
     this.wave = 0,
     this.talk = 0,
     this.facingRight = true,
     this.facingViewer = true,
+    this.blink = false,
+    this.breathe = 0,
+    this.headTilt = 0,
+    this.sitting = false,
+    this.item = VillagerItem.none,
   });
 
   /// Radians; drives leg steps and body bob.
   final double walkPhase;
+
+  /// Walking right now (adds lean, step squash and head follow-through).
+  final bool moving;
 
   /// 0..1 amount of the greeting wave.
   final double wave;
@@ -75,6 +87,15 @@ class VillagerPose {
 
   /// False shows the back (walking away from the camera).
   final bool facingViewer;
+  final bool blink;
+
+  /// -1..1 breathing cycle; the body swells a little.
+  final double breathe;
+
+  /// Head tilt in radians (curious looks, listening while chatting).
+  final double headTilt;
+  final bool sitting;
+  final VillagerItem item;
 }
 
 /// Draws an original chibi animal villager (big round head, small clothed body) with its
@@ -109,19 +130,37 @@ void paintVillager(
     Rect.fromCenter(center: Offset.zero, width: 44, height: 10),
     fill(FlatShadow.color),
   );
-  final bob = -(sin(pose.walkPhase * 2).abs()) * 3;
-  canvas.translate(0, bob);
 
-  // Legs: short stubs that step.
-  final step = sin(pose.walkPhase) * 4;
-  for (final (x, dy) in [(-8.0, step), (8.0, -step)]) {
-    final lift = min(0.0, dy);
-    final leg = RRect.fromRectAndRadius(
-      Rect.fromLTWH(x - 5, -14 + lift, 10, 14),
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(leg, fill(look.furShade));
-    canvas.drawRRect(leg, line);
+  // Squash & stretch: a little squash on each footfall, a slow swell when breathing.
+  final footfall = pose.moving ? sin(pose.walkPhase * 2).abs() : 0.0;
+  final sy = (1 - 0.06 * (1 - footfall)) * (1 + 0.025 * pose.breathe);
+  if (pose.moving) canvas.rotate(0.09); // lean into the walk
+  canvas.scale(2 - sy, sy);
+  final bob = -footfall * 3;
+  canvas.translate(0, bob + (pose.sitting ? 8 : 0));
+
+  if (pose.sitting) {
+    // Legs stretched forward over the seat.
+    for (final y in [-9.0, -4.0]) {
+      final leg = RRect.fromRectAndRadius(
+        Rect.fromLTWH(-4, y - 3, 20, 9),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(leg, fill(look.furShade));
+      canvas.drawRRect(leg, line);
+    }
+  } else {
+    // Legs: short stubs that step.
+    final step = pose.moving ? sin(pose.walkPhase) * 4 : 0.0;
+    for (final (x, dy) in [(-8.0, step), (8.0, -step)]) {
+      final lift = min(0.0, dy);
+      final leg = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x - 5, -14 + lift, 10, 14),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(leg, fill(look.furShade));
+      canvas.drawRRect(leg, line);
+    }
   }
 
   // Body / shirt.
@@ -133,8 +172,8 @@ void paintVillager(
   canvas.drawRect(const Rect.fromLTRB(-16, -21, 16, -17), fill(look.shirtTrim));
   canvas.drawRRect(body, line);
 
-  // Arms: the far one swings, the near one waves when greeting.
-  void arm(double x, double angle) {
+  // Arms: the far one swings, the near one waves when greeting and holds the item.
+  void arm(double x, double angle, {bool holds = false}) {
     canvas.save();
     canvas.translate(x, -34);
     canvas.rotate(angle);
@@ -145,20 +184,85 @@ void paintVillager(
     canvas.drawRRect(a, fill(look.shirt));
     canvas.drawRRect(a, line);
     canvas.drawCircle(const Offset(0, 16), 4, fill(look.fur));
+    if (holds && pose.item != VillagerItem.none) {
+      canvas.translate(0, 16);
+      canvas.rotate(-angle); // the item stays upright whatever the arm does
+      _item(canvas, pose.item, fill, line, time);
+    }
     canvas.restore();
   }
 
-  arm(-16, 0.3 + sin(pose.walkPhase) * 0.3);
+  final swing = pose.moving ? sin(pose.walkPhase) * 0.3 : 0.0;
+  arm(-16, 0.3 + swing);
   final raise = 2.6 * pose.wave;
   final waggle = sin(time * 12) * 0.4 * pose.wave;
-  arm(16, -0.3 - raise - waggle);
+  // Holding something keeps the near arm a bit forward.
+  final hold = pose.item == VillagerItem.none ? 0.0 : -0.5;
+  arm(16, -0.3 + hold * (1 - pose.wave) - raise - waggle, holds: true);
 
   canvas.save();
-  canvas.translate(0, -64);
+  // Follow-through: the big head lags the body a little when walking.
+  final lag = pose.moving ? sin(pose.walkPhase * 2 + 0.7) * 1.5 : 0.0;
+  canvas.translate(0, -64 + lag);
+  canvas.rotate(pose.headTilt);
   _head(canvas, kind, look, pose, fill, line);
   canvas.restore();
 
   canvas.restore();
+}
+
+void _item(
+  Canvas canvas,
+  VillagerItem item,
+  Paint Function(Color) fill,
+  Paint line,
+  double time,
+) {
+  switch (item) {
+    case VillagerItem.none:
+      return;
+    case VillagerItem.balloon:
+      final sway = sin(time * 1.3) * 4;
+      // Long string: the balloon floats above the (big) head, never over a face.
+      final top = Offset(10 + sway, -112);
+      canvas.drawLine(Offset.zero, top, line);
+      final balloon = Rect.fromCenter(
+        center: top + const Offset(0, -13),
+        width: 24,
+        height: 28,
+      );
+      canvas.drawOval(balloon, fill(Palette.coral));
+      canvas.drawOval(balloon, line);
+      canvas.drawRect(
+        Rect.fromLTWH(balloon.left + 6, balloon.top + 6, 4, 6),
+        fill(const Color(0xFFFFFFFF)),
+      );
+    case VillagerItem.iceCream:
+      final cone = Path()
+        ..moveTo(-6, -4)
+        ..lineTo(6, -4)
+        ..lineTo(0, 10)
+        ..close();
+      canvas.drawPath(cone, fill(Palette.sun));
+      canvas.drawPath(cone, line);
+      canvas.drawCircle(const Offset(0, -9), 8, fill(Palette.pink));
+      canvas.drawCircle(const Offset(0, -9), 8, line);
+      canvas.drawRect(
+        const Rect.fromLTWH(-3, -14, 3, 3),
+        fill(const Color(0xFFFFFFFF)),
+      );
+    case VillagerItem.flower:
+      canvas.drawLine(Offset.zero, const Offset(2, -22), line);
+      for (var k = 0; k < 5; k++) {
+        final a = k / 5 * 2 * pi + time * 0.5;
+        canvas.drawCircle(
+          const Offset(2, -26) + Offset(cos(a), sin(a)) * 6,
+          4.5,
+          fill(Palette.lemon),
+        );
+      }
+      canvas.drawCircle(const Offset(2, -26), 4, fill(Palette.coral));
+  }
 }
 
 void _head(
@@ -265,14 +369,18 @@ void _head(
   // Face, turned a little toward the walking direction (+x after the mirror flip).
   const q = 4.0;
   for (final x in [-11.0, 13.0]) {
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(x + q, -2), width: 6, height: 9),
-      fill(_ink),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(x + q - 1, -5, 2, 2),
-      fill(const Color(0xFFFFFFFF)),
-    );
+    if (pose.blink) {
+      canvas.drawRect(Rect.fromLTWH(x + q - 4, -2, 8, 2.5), fill(_ink));
+    } else {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x + q, -2), width: 6, height: 9),
+        fill(_ink),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x + q - 1, -5, 2, 2),
+        fill(const Color(0xFFFFFFFF)),
+      );
+    }
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(x + q + (x < 0 ? -5 : 5), 10),

@@ -121,6 +121,7 @@ class SlimeSceneState extends State<SlimeScene>
   void tick(double dt) {
     _time += dt;
     if (_h.isEmpty) return;
+    _tickFace(dt);
     for (var k = 0; k < 2; k++) {
       _push(dt / 2);
       _relax(dt / 2);
@@ -474,18 +475,62 @@ class SlimeSceneState extends State<SlimeScene>
     }
   }
 
+  // The face lives on a spring: fingers push it away, then it slides back home.
+  Offset? _facePos;
+  Offset _faceVel = Offset.zero;
+
+  /// 0 hidden .. 1 shown; animated so the face never pops in or out abruptly.
+  double _faceShown = 1;
+  bool _faceWanted = true;
+
+  /// Radius (px) within which a finger pushes the face away.
+  static const _faceReach = 170.0;
+
+  @visibleForTesting
+  Offset? get facePosition => _facePos;
+
+  @visibleForTesting
+  double get faceShown => _faceShown;
+
+  Offset get _faceHome => Offset(_size.width * 0.5, _size.height * 0.3);
+
+  void _tickFace(double dt) {
+    final home = _faceHome;
+    final pos = _facePos ?? home;
+    var target = home;
+    for (final f in _fingers.values) {
+      final d = pos - f.position;
+      final dist = d.distance;
+      if (dist < _faceReach) {
+        final away = dist < 1 ? const Offset(0, -1) : d / dist;
+        target += away * (_faceReach - dist) * 1.2;
+      }
+    }
+    // Damped spring toward the target.
+    _faceVel += ((target - pos) * 70 - _faceVel * 13) * dt;
+    _facePos = pos + _faceVel * dt;
+
+    // Hide only when the goo under the face is really gone; hysteresis (two
+    // thresholds) keeps it from flickering at the edge.
+    final h = heightAt(_facePos!);
+    if (h < 0.45) _faceWanted = false;
+    if (h > 0.85) _faceWanted = true;
+    final goal = _faceWanted ? 1.0 : 0.0;
+    _faceShown += (goal - _faceShown) * min(1.0, dt * 8);
+  }
+
   void _paintFace(Canvas canvas, Size size) {
-    final at = Offset(size.width * 0.5, size.height * 0.3);
-    final h = heightAt(at);
-    if (h < 0.8) return; // a finger pushed the goo (and the face) aside
+    final at = _facePos ?? _faceHome;
+    if (_faceShown < 0.02) return;
     final touch = _fingers.isEmpty ? null : _fingers.values.first.position;
     final look = touch == null
         ? Offset.zero
         : (touch - at) / max(1.0, (touch - at).distance);
+    final scale = Motion.poke.transform(_faceShown.clamp(0.0, 1.0));
     paintFace(
       canvas,
       at,
-      size.shortestSide * 0.32,
+      size.shortestSide * 0.32 * scale,
       mood: touch == null ? Mood.happy : Mood.surprised,
       look: look,
       blink: (_time % 4.4) < 0.13 ? 1 : 0,

@@ -25,9 +25,9 @@ void main() {
     var x = _readWav(f.readAsBytesSync());
     final pop = name.startsWith('pop_');
     x = _highPass(x, pop ? 300 : 140);
-    // Pops keep more sparkle; voices lose the harsh, close-mic edge.
-    x = _lowPass(x, pop ? 7000 : 3800);
-    x = _lowPass(x, pop ? 7000 : 3800);
+    // Only a gentle top-end trim: the cartoon/toy/voice sources are already soft, and
+    // whistles and squeaks need their brightness.
+    x = _lowPass(x, 7000);
     final before = _loudness(x);
     final target = pop ? _popTarget : _voiceTarget;
     var gain = pow(10, (target - before) / 20).toDouble();

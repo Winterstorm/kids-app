@@ -8,7 +8,8 @@ import 'audio/audio_engine.dart';
 import 'scenes/scene_manager.dart';
 import 'skins/app_skin.dart';
 
-/// Pick the free-play skin with `flutter run --dart-define=SKIN=classic`.
+/// Free-play skin. Meadow is the product look; `--dart-define=SKIN=classic` is for
+/// development only (there is no in-app selector).
 const _initialSkin = String.fromEnvironment('SKIN', defaultValue: 'meadow');
 
 Future<void> main() async {
