@@ -115,7 +115,24 @@ Base:
 ## Preguntas abiertas
 
 - ¿Cómo producimos los 30–40 dibujos de objetos sin romper la guía visual?
-- Voz definitiva: Kokoro (Dora) es solo provisoria. Explorar Google Cloud y ElevenLabs
-  (planes gratis o pagados) o voz humana; cambiarla es regenerar con `tool/gen_voice.dart`.
+- Voz definitiva: Kokoro (Dora) es solo provisoria. Las voces finales serán grabadas por
+  una persona (más adelante); falta preparar una guía de grabación con la lista de frases
+  de `tool/voice_lines.dart` y un modo de importar las grabaciones.
 - ¿Filtrar escenas por edad o dejar que el adulto elija?
 - Revisión por un fonoaudiólogo cuando haya prototipo.
+
+## Pendientes de prototipo
+
+- **Animales más reconocibles:** en "¿Quién dice muu?" los aldeanos humanizados de la
+  Ciudad no se reconocen tan claro como un animal real. Para escenas de vocabulario y
+  sonidos hace falta un estilo de animal más fiel (sigue la guía visual, pero sin ropa ni
+  cuerpo humano).
+
+## Ideas para revisar al final
+
+- **"¿Quién es mamá?" / "¿Quién es papá?":** el adulto configura las caras de la familia a
+  partir de fotos y la app le pregunta al niño "¿quién es papá?", con la misma mecánica de
+  "¿Quién dice muu?". Implica: fotos guardadas solo en el teléfono (nunca subidas),
+  acceso detrás de un control parental, y revisar los requisitos de privacidad de la
+  categoría infantil. Se podría sumar que el adulto grabe su propia voz ("¡soy mamá!").
+

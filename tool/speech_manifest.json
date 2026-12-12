@@ -17,5 +17,20 @@
   "soft_pera": "[[\"kokoro\",\"ef_dora\",1.0],\"pera.\"]",
   "soft_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"pez.\"]",
   "syl_pa": "[[\"kokoro\",\"ef_dora\",1.0],\"¡pa!\"]",
-  "syl_pe": "[[\"kokoro\",\"ef_dora\",1.0],\"¡pe!\"]"
+  "syl_pe": "[[\"kokoro\",\"ef_dora\",1.0],\"¡pe!\"]",
+  "ask_dog": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice guau?\"]",
+  "found_dog": "[[\"kokoro\",\"ef_dora\",1.0],\"¡El perro! El perro dice guau.\"]",
+  "this_dog": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el perro.\"]",
+  "ask_cat": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice miau?\"]",
+  "found_cat": "[[\"kokoro\",\"ef_dora\",1.0],\"¡El gato! El gato dice miau.\"]",
+  "this_cat": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el gato.\"]",
+  "ask_duck": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice cuac?\"]",
+  "found_duck": "[[\"kokoro\",\"ef_dora\",1.0],\"¡El pato! El pato dice cuac.\"]",
+  "this_duck": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pato.\"]",
+  "ask_bird": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice pío?\"]",
+  "found_bird": "[[\"kokoro\",\"ef_dora\",1.0],\"¡El pajarito! El pajarito dice pío.\"]",
+  "this_bird": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pajarito.\"]",
+  "ask_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice muu?\"]",
+  "found_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"¡La vaca! La vaca dice muu.\"]",
+  "this_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"Es la vaca.\"]"
 }

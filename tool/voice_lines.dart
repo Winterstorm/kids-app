@@ -38,6 +38,17 @@ const _articles = {
   'pez': 'Un',
 };
 
+/// "¿Quién dice muu?": each animal's name (with article) and its sound in Spanish.
+const _animals = {
+  'dog': ('el perro', 'guau'),
+  'cat': ('el gato', 'miau'),
+  'duck': ('el pato', 'cuac'),
+  'bird': ('el pajarito', 'pío'),
+  'cow': ('la vaca', 'muu'),
+};
+
+String _cap(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+
 final Map<String, String> voiceLines = {
   for (final o in _objects) ...{
     // Excited first naming, then a calm repetition (plan rule: name it twice).
@@ -48,6 +59,11 @@ final Map<String, String> voiceLines = {
   for (final o in _objects) 'soft_$o': '$o.',
   'syl_pa': '¡pa!',
   'syl_pe': '¡pe!',
+  for (final MapEntry(key: kind, value: (name, sound)) in _animals.entries) ...{
+    'ask_$kind': '¿Quién dice $sound?',
+    'found_$kind': '¡${_cap(name)}! ${_cap(name)} dice $sound.',
+    'this_$kind': 'Es $name.',
+  },
   'look': '¡Mira!',
   'again': '¡Otra vez!',
 };

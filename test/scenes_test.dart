@@ -8,6 +8,7 @@ import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/common/things.dart';
 import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
 import 'package:kids_app/scenes/speech/sound_world_scene.dart';
+import 'package:kids_app/scenes/speech/who_says_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
 import 'package:kids_app/scenes/scene_manager.dart';
 import 'package:kids_app/scenes/slime/slime_scene.dart';
@@ -176,6 +177,42 @@ void main() {
     expect(state.spoken, ['syl_pa', 'syl_pa', 'syl_pa']);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'who says: the other animal introduces itself, the right one is named',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: WhoSaysScene(random: Random(4))),
+      );
+      for (var i = 0; i < 70; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final state = tester.state<WhoSaysSceneState>(find.byType(WhoSaysScene));
+      final target = state.target!;
+      expect(state.spoken, ['ask_${target.name}']);
+      final other = state.animals.firstWhere((a) => a.kind != target);
+      await tester.tapAt(other.bounds.center);
+      for (var i = 0; i < 70; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.spoken.skip(1), [
+        'this_${other.kind.name}',
+        'ask_${target.name}',
+      ]);
+      final right = state.animals.firstWhere((a) => a.kind == target);
+      await tester.tapAt(right.bounds.center);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.spoken.last, 'found_${target.name}');
+      // Then a new pair comes in with a different question.
+      for (var i = 0; i < 160; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.target, isNot(target));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a tap on the house button returns to the menu', (tester) async {
     await openFreePlay(tester);

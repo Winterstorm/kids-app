@@ -99,8 +99,10 @@ class VillagerPose {
 }
 
 /// Draws an original chibi animal villager (big round head, small clothed body) with its
-/// feet at [feet], [height] px tall. Paints are aliased so it stays crisp when the scene
-/// is rendered at low resolution and scaled up as pixel art.
+/// feet at [feet], [height] px tall. By default ([pixel]) paints are aliased with a
+/// one-art-pixel outline, so it stays crisp when the scene is rendered at low resolution
+/// and scaled up as pixel art. With `pixel: false` it is drawn smooth, with the regular
+/// ink line width, for scenes that show it large.
 void paintVillager(
   Canvas canvas,
   AnimalKind kind,
@@ -108,19 +110,21 @@ void paintVillager(
   double height,
   VillagerPose pose, {
   double time = 0,
+  bool pixel = true,
 }) {
   final look = _looks[kind]!;
   final u = height / 100;
   Paint fill(Color c) => Paint()
     ..color = c
-    ..isAntiAlias = false;
+    ..isAntiAlias = !pixel;
   final line = Paint()
     ..color = _ink
     ..style = PaintingStyle.stroke
     ..strokeWidth =
-        1.1 /
-        u // about one art pixel
-    ..isAntiAlias = false;
+        (pixel ? 1.1 : Line.width) /
+        u // one art pixel, or the regular ink line
+    ..strokeJoin = StrokeJoin.round
+    ..isAntiAlias = !pixel;
 
   canvas.save();
   canvas.translate(feet.dx, feet.dy);

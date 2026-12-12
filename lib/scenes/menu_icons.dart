@@ -46,6 +46,8 @@ class SceneIconPainter extends CustomPainter {
         _whatIsThis(canvas, size);
       case 'speech_sound_world':
         _soundWorld(canvas, size);
+      case 'speech_who_says':
+        _whoSays(canvas, size);
       default:
         _egg(canvas, size);
     }
@@ -114,6 +116,35 @@ class SceneIconPainter extends CustomPainter {
       w * 0.28,
       BuddyPose(puff: puff, open: open, look: const Offset(1, 0.3)),
     );
+  }
+
+  /// A cow and a dog side by side; one of them waves now and then, as if answering.
+  void _whoSays(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final cycle = _t % 4;
+    for (final (kind, x, right, start) in [
+      (AnimalKind.cow, 0.3, true, 0.0),
+      (AnimalKind.dog, 0.72, false, 2.0),
+    ]) {
+      final local = cycle - start;
+      final active = local >= 0 && local < 1.4;
+      final hop = active
+          ? sin(pi * (local / 1.4).clamp(0.0, 1.0)) * h * 0.06
+          : 0.0;
+      paintVillager(
+        canvas,
+        kind,
+        Offset(w * x, h * 0.92 - hop),
+        h * 0.62,
+        VillagerPose(
+          wave: active ? 1 : 0,
+          talk: active ? (0.5 + 0.5 * sin(_t * 14)).abs() : 0,
+          facingRight: right,
+        ),
+        time: _t,
+        pixel: false,
+      );
+    }
   }
 
   /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,

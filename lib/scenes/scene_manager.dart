@@ -14,6 +14,7 @@ import 'learn/what_is_this_scene.dart';
 import 'menu_icons.dart';
 import 'slime/slime_scene.dart';
 import 'speech/sound_world_scene.dart';
+import 'speech/who_says_scene.dart';
 import 'synth/continuous_synth_scene.dart';
 
 /// One entry of the scene menu. A scene without a [builder] is a placeholder for one
@@ -63,7 +64,11 @@ final List<SceneGroup> sceneGroups = [
       (_) => const SoundWorldScene(),
     ),
     const SceneInfo('speech_syllables', 'Sílabas que juegan'),
-    const SceneInfo('speech_who_says', '¿Quién dice muu?'),
+    SceneInfo(
+      'speech_who_says',
+      '¿Quién dice muu?',
+      (_) => const WhoSaysScene(),
+    ),
     const SceneInfo('speech_voice', 'La voz mueve cosas'),
   ]),
   SceneGroup('learning', 'Palabras, números y lógica', MenuWorld.daylight, [
