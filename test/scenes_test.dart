@@ -39,7 +39,7 @@ void main() {
     addTearDown(tester.view.reset);
     for (final scene in sceneCatalog) {
       await tester.pumpWidget(
-        MaterialApp(home: scene.builder(AppSkins.all.first)),
+        MaterialApp(home: scene.builder!(AppSkins.all.first)),
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tapAt(const Offset(120, 500));
@@ -77,6 +77,37 @@ void main() {
       expect(find.bySemanticsLabel(scene.title), findsOneWidget);
     }
     await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the arrow slides to the next group, one page per tap', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: SceneManager(initialSkin: AppSkins.all.first)),
+    );
+    expect(find.byKey(const ValueKey('menu-prev')), findsOneWidget);
+    // A child hammering the arrow still moves a single page.
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byKey(const ValueKey('menu-next')));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    final speech = sceneGroups[1].scenes.first;
+    expect(find.byKey(ValueKey('menu-${speech.id}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-free_play')), findsNothing);
+
+    // Scenes still being made wobble but do not open.
+    await tester.tap(find.byKey(ValueKey('menu-${speech.id}')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SceneMenu), findsOneWidget);
+    expect(find.byType(SceneChrome), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('menu-prev')));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.byKey(const ValueKey('menu-free_play')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

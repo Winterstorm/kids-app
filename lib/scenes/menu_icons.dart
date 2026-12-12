@@ -10,9 +10,13 @@ import 'instruments/instruments_scene.dart';
 /// Animated miniature of each scene for the menu, so a child can recognize where each
 /// button leads before being able to read.
 class SceneIconPainter extends CustomPainter {
-  SceneIconPainter(this.id, this.clock) : super(repaint: clock);
+  SceneIconPainter(this.id, this.clock, {this.tint = Palette.sun})
+    : super(repaint: clock);
 
   final String id;
+
+  /// World color, used by the placeholder egg.
+  final Color tint;
 
   /// Repeating 0..1 over one minute.
   final Animation<double> clock;
@@ -36,7 +40,97 @@ class SceneIconPainter extends CustomPainter {
         _instruments(canvas, size);
       case 'city':
         _city(canvas, size);
+      default:
+        _egg(canvas, size);
     }
+    canvas.restore();
+  }
+
+  /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,
+  /// as if something were about to hatch.
+  void _egg(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    // Each egg rocks on its own schedule (seeded by its color and position on screen).
+    final seed = (tint.toARGB32() % 97) / 97 * 4;
+    final phase = (_t + seed + id.length) % 4.2;
+    final rock = phase < 0.9
+        ? sin(phase / 0.9 * 4 * pi) * 0.14 * (1 - phase / 0.9)
+        : 0.0;
+    final bottom = Offset(w / 2, h * 0.86);
+    canvas.save();
+    canvas.translate(bottom.dx, bottom.dy);
+    canvas.rotate(rock);
+    canvas.translate(-bottom.dx, -bottom.dy);
+
+    final ew = w * 0.56, top = h * 0.16, bot = h * 0.86;
+    final mid = top + (bot - top) * 0.6;
+    final cx = w / 2;
+    const k = 0.56;
+    final egg = Path()
+      ..moveTo(cx, top)
+      ..cubicTo(
+        cx + ew / 2 * k,
+        top,
+        cx + ew / 2,
+        mid - (mid - top) * k,
+        cx + ew / 2,
+        mid,
+      )
+      ..cubicTo(
+        cx + ew / 2,
+        mid + (bot - mid) * k,
+        cx + ew / 2 * k,
+        bot,
+        cx,
+        bot,
+      )
+      ..cubicTo(
+        cx - ew / 2 * k,
+        bot,
+        cx - ew / 2,
+        mid + (bot - mid) * k,
+        cx - ew / 2,
+        mid,
+      )
+      ..cubicTo(
+        cx - ew / 2,
+        mid - (mid - top) * k,
+        cx - ew / 2 * k,
+        top,
+        cx,
+        top,
+      )
+      ..close();
+    canvas.drawPath(
+      egg.shift(FlatShadow.offset),
+      Paint()..color = FlatShadow.color,
+    );
+    canvas.drawPath(
+      egg,
+      Paint()..color = Color.lerp(Palette.paper, const Color(0xFFFFFFFF), 0.5)!,
+    );
+    // Soft spots in the world's color.
+    canvas.save();
+    canvas.clipPath(egg);
+    final spot = Paint()..color = Palette.light(tint);
+    for (final (fx, fy, r) in [
+      (0.36, 0.3, 0.07),
+      (0.62, 0.24, 0.05),
+      (0.7, 0.62, 0.08),
+      (0.3, 0.74, 0.06),
+    ]) {
+      canvas.drawCircle(Offset(w * fx, h * fy), w * r, spot);
+    }
+    canvas.restore();
+    canvas.drawPath(
+      egg,
+      Paint()
+        ..color = Palette.inkFor(tint)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Line.width
+        ..strokeJoin = StrokeJoin.round,
+    );
+    paintFace(canvas, Offset(cx, h * 0.55), w * 0.34, mood: Mood.sleepy);
     canvas.restore();
   }
 
@@ -353,18 +447,74 @@ class _HousePainter extends CustomPainter {
   bool shouldRepaint(_HousePainter oldDelegate) => false;
 }
 
-/// Background world for the menu: warm sky, drifting clouds, two layers of hills, a
-/// dotted crayon path winding through the icons, and a flat shadow under each icon that
+/// Look of one menu page: its sky, two hill layers and the trail between icons.
+class MenuWorld {
+  const MenuWorld({
+    required this.sky,
+    required this.farHill,
+    required this.nearHill,
+    required this.nearInk,
+    required this.trail,
+    required this.accent,
+  });
+
+  final Color sky, farHill, nearHill, nearInk, trail;
+
+  /// Signature color of the world (placeholder eggs, details).
+  final Color accent;
+
+  /// Group 1, sensory: warm peach sky over mint and green hills.
+  static final meadow = MenuWorld(
+    sky: const Color(0xFFFFE6C9),
+    farHill: Palette.light(Palette.mint),
+    nearHill: Palette.light(Palette.leaf),
+    nearInk: Palette.inkFor(Palette.leaf),
+    trail: const Color(0xFFE2B98C),
+    accent: Palette.sun,
+  );
+
+  /// Group 2, speech and sounds: pink-lilac dusk.
+  static final dusk = MenuWorld(
+    sky: const Color(0xFFF6DCEB),
+    farHill: Palette.light(Palette.pink),
+    nearHill: Palette.light(Palette.lilac),
+    nearInk: Palette.inkFor(Palette.lilac),
+    trail: const Color(0xFFD9A5C8),
+    accent: Palette.lilac,
+  );
+
+  /// Group 3, words, numbers and logic: clear blue day over sandy hills.
+  static final daylight = MenuWorld(
+    sky: const Color(0xFFD3ECFA),
+    farHill: Palette.light(Palette.mint),
+    nearHill: Palette.light(Palette.lemon),
+    nearInk: Palette.inkFor(Palette.sun),
+    trail: const Color(0xFFE0B878),
+    accent: Palette.sky,
+  );
+}
+
+/// Background for the whole strip of menu pages, scrolled with the [scroll] controller:
+/// sky, drifting clouds and two hill layers whose colors blend from one world into the
+/// next, a dotted crayon path through every icon, and a flat shadow under each icon that
 /// shrinks as the icon floats up.
 class MenuBackdropPainter extends CustomPainter {
   MenuBackdropPainter({
     required this.clock,
+    required this.scroll,
+    required this.pageWidth,
+    required this.worlds,
     required this.centers,
     required this.iconSize,
     required this.bobPhase,
-  }) : super(repaint: clock);
+  }) : super(repaint: Listenable.merge([clock, scroll]));
 
   final Animation<double> clock;
+  final ScrollController scroll;
+  final double pageWidth;
+  final List<MenuWorld> worlds;
+
+  /// Icon centers in strip coordinates (page i spans i * pageWidth .. (i + 1) * pageWidth).
   final List<Offset> centers;
   final double iconSize;
   final double Function(int index) bobPhase;
@@ -394,56 +544,100 @@ class MenuBackdropPainter extends CustomPainter {
     ..strokeJoin = StrokeJoin.round
     ..strokeCap = StrokeCap.round;
 
+  double get _stripWidth => pageWidth * worlds.length;
+
+  /// Horizontal gradient across the strip: each world's color at its page center.
+  Shader _across(Color Function(MenuWorld w) pick, double h) {
+    final n = worlds.length;
+    return LinearGradient(
+      colors: [for (final w in worlds) pick(w)],
+      stops: n == 1 ? null : [for (var i = 0; i < n; i++) (i + 0.5) / n],
+    ).createShader(Rect.fromLTWH(0, 0, _stripWidth, h));
+  }
+
+  /// [pick] of the world at strip position [x], blended near page edges.
+  Color _at(double x, Color Function(MenuWorld w) pick) {
+    final f = (x / pageWidth - 0.5).clamp(0.0, worlds.length - 1.0);
+    final i = f.floor().clamp(0, worlds.length - 1);
+    final j = min(i + 1, worlds.length - 1);
+    return Color.lerp(pick(worlds[i]), pick(worlds[j]), f - i)!;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (worlds.isEmpty || pageWidth <= 0) return;
     final t = clock.value * 60;
     final w = size.width, h = size.height;
+    final offset = scroll.hasClients && scroll.position.hasContentDimensions
+        ? scroll.offset
+        : 0.0;
+    final stripW = _stripWidth;
+    canvas.save();
+    canvas.translate(-offset, 0);
+    final view = Rect.fromLTWH(offset, 0, w, h);
+
+    // Sky: world colors across, fading to paper toward the ground.
+    canvas.drawRect(view, Paint()..shader = _across((w) => w.sky, h));
     canvas.drawRect(
-      Offset.zero & size,
+      view,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFE6C9), Palette.paper],
-        ).createShader(Offset.zero & size),
+          colors: [Palette.paper.withValues(alpha: 0), Palette.paper],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
 
-    // Clouds drift slowly; they sit behind everything.
-    for (final (y, speed, scale) in [(0.07, 5.0, 0.6), (0.5, 3.5, 0.45)]) {
-      final span = w + 200;
-      final x = span * ((t * speed / span + y * 2.3) % 1) - 100;
-      final m = Matrix4.identity()
-        ..translateByDouble(x, h * y, 0, 1)
-        ..scaleByDouble(scale, scale, 1, 1);
-      final cloud = _cloud.transform(m.storage);
-      canvas.drawPath(cloud, Paint()..color = const Color(0xFFFFFBF4));
-      canvas.drawPath(cloud, _stroke(const Color(0xFFEBCDAB), Line.width));
+    // Clouds drift slowly over the whole strip; they sit behind everything.
+    for (var page = 0; page < worlds.length; page++) {
+      for (final (y, speed, scale) in [(0.07, 5.0, 0.6), (0.5, 3.5, 0.45)]) {
+        final span = stripW + 200;
+        final x =
+            span * ((t * speed / span + y * 2.3 + page / worlds.length) % 1) -
+            100;
+        if (x < view.left - 120 || x > view.right + 120) continue;
+        final m = Matrix4.identity()
+          ..translateByDouble(x, h * y, 0, 1)
+          ..scaleByDouble(scale, scale, 1, 1);
+        final cloud = _cloud.transform(m.storage);
+        canvas.drawPath(cloud, Paint()..color = const Color(0xFFFFFBF4));
+        canvas.drawPath(cloud, _stroke(const Color(0xFFEBCDAB), Line.width));
+      }
     }
 
-    // Two hill layers: the far one lighter, the near one with an ink edge.
-    for (final (base, amp, freq, phase, color, outlined) in [
-      (0.8, 0.03, 1.6, 0.8, Palette.light(Palette.mint), false),
-      (0.9, 0.025, 2.4, 2.2, Palette.light(Palette.leaf), true),
+    // Two hill layers: the far one plain, the near one with an ink edge. The wave runs
+    // in strip coordinates so it continues seamlessly from page to page.
+    for (final (base, amp, freq, phase, far) in [
+      (0.8, 0.03, 1.6, 0.8, true),
+      (0.9, 0.025, 2.4, 2.2, false),
     ]) {
-      final path = Path()..moveTo(0, h);
-      for (var x = 0.0; x <= w + 12; x += 12) {
-        path.lineTo(x, h * base + sin(x / w * pi * freq + phase) * h * amp);
+      final path = Path()..moveTo(view.left - 12, h);
+      for (var x = view.left - 12; x <= view.right + 12; x += 12) {
+        path.lineTo(
+          x,
+          h * base + sin(x / pageWidth * pi * freq + phase) * h * amp,
+        );
       }
       path
-        ..lineTo(w, h)
+        ..lineTo(view.right + 12, h)
         ..close();
-      canvas.drawPath(path, Paint()..color = color);
-      if (outlined) {
+      canvas.drawPath(
+        path,
+        Paint()..shader = _across((w) => far ? w.farHill : w.nearHill, h),
+      );
+      if (!far) {
         canvas.drawPath(
           path,
-          _stroke(Palette.inkFor(Palette.leaf), Line.width),
+          _stroke(Colors.white, Line.width)
+            ..shader = _across((w) => w.nearInk, h),
         );
       }
     }
 
-    _paintPath(canvas);
+    _paintPath(canvas, view);
 
     for (var i = 0; i < centers.length; i++) {
+      if ((centers[i].dx - view.center.dx).abs() > w / 2 + iconSize) continue;
       // Shadow on the "ground" under each icon; smaller when the icon floats up.
       // The icon moves down when the sine is positive (screen y grows downward).
       final lift = (1 - _bob(i, t)) / 2; // 0 low .. 1 high
@@ -457,10 +651,12 @@ class MenuBackdropPainter extends CustomPainter {
         Paint()..color = FlatShadow.color,
       );
     }
+    canvas.restore();
   }
 
-  /// Dotted crayon trail through the icon centers (Catmull-Rom curve), like a map.
-  void _paintPath(Canvas canvas) {
+  /// Dotted crayon trail through every icon center (Catmull-Rom curve), like a map. It
+  /// is one path across all pages, so the dots stay evenly spaced over page edges.
+  void _paintPath(Canvas canvas, Rect view) {
     if (centers.length < 2) return;
     final pts = [centers.first, ...centers, centers.last];
     final path = Path()..moveTo(centers.first.dx, centers.first.dy);
@@ -470,18 +666,64 @@ class MenuBackdropPainter extends CustomPainter {
       final c2 = p2 - (p3 - p1) / 6;
       path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
     }
-    final dot = Paint()..color = const Color(0xFFE2B98C);
+    final visible = view.inflate(8);
     for (final metric in path.computeMetrics()) {
       for (var d = 0.0; d < metric.length; d += 16) {
         final p = metric.getTangentForOffset(d)!.position;
+        if (!visible.contains(p)) continue;
         // Skip dots hidden under an icon so the trail reads as going between them.
         if (centers.any((c) => (c - p).distance < iconSize * 0.42)) continue;
-        canvas.drawCircle(p, 3.6, dot);
+        canvas.drawCircle(p, 3.6, Paint()..color = _at(p.dx, (w) => w.trail));
       }
     }
   }
 
   @override
   bool shouldRepaint(MenuBackdropPainter oldDelegate) =>
-      oldDelegate.iconSize != iconSize || oldDelegate.centers != centers;
+      oldDelegate.iconSize != iconSize ||
+      oldDelegate.centers != centers ||
+      oldDelegate.pageWidth != pageWidth;
+}
+
+/// Round sun-colored button with a thick chevron, pointing right when [next].
+class MenuArrowPainter extends CustomPainter {
+  const MenuArrowPainter({required this.next});
+
+  final bool next;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide * 0.42;
+    final disc = placed(crayonCircles[3], c, r);
+    canvas.drawPath(
+      disc.shift(FlatShadow.offset),
+      Paint()..color = FlatShadow.color,
+    );
+    canvas.drawPath(disc, Paint()..color = Palette.sun);
+    canvas.drawPath(
+      disc,
+      Paint()
+        ..color = Palette.inkFor(Palette.sun)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Line.width,
+    );
+    final d = next ? 1.0 : -1.0;
+    final chevron = Path()
+      ..moveTo(c.dx - d * r * 0.22, c.dy - r * 0.42)
+      ..lineTo(c.dx + d * r * 0.26, c.dy)
+      ..lineTo(c.dx - d * r * 0.22, c.dy + r * 0.42);
+    canvas.drawPath(
+      chevron,
+      Paint()
+        ..color = const Color(0xFFFFFBF4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.26
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(MenuArrowPainter oldDelegate) => oldDelegate.next != next;
 }

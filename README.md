@@ -12,9 +12,13 @@ dart run tool/gen_tones.dart             # regenerar todos los sonidos en assets
 
 ## Escenas
 
-La app abre en un menú con 6 escenas: íconos animados sin texto, repartidos en un camino
-en zigzag (posiciones fijas, inclinación leve, separados para dedos imprecisos), para que
-el niño reconozca cada escena sin leer. **Volver al menú:** botón con forma de casa
+La app abre en un menú de 3 grupos (ver `docs/plan-etapa-2.md`): Sensorial, Habla y
+sonidos, y Palabras, números y lógica. Cada grupo es una página con su propio paisaje y
+hasta 6 íconos animados sin texto, repartidos en un camino en zigzag (posiciones fijas,
+inclinación leve, separados para dedos imprecisos), para que el niño reconozca cada escena
+sin leer. Las flechas de abajo (o deslizar) pasan de un grupo al siguiente; el camino sigue
+de una página a otra. Las escenas que aún no existen se muestran como huevitos que tiemblan
+al tocarlos. **Volver al menú:** botón con forma de casa
 arriba a la izquierda. Solo responde a un toque limpio de un dedo que empieza sobre él
 (ignora arrastres, palmas y varios dedos a la vez). Salir de la app la protege el sistema
 operativo (ver abajo).
@@ -28,7 +32,7 @@ operativo (ver abajo).
 | Instrumentos | `lib/scenes/instruments/` | nota al azar (pentatónica, sin repetir) en xilófono, tambor, guitarra, flauta o campana | dispara cada instrumento cruzado (cooldown 120 ms); sobre la guitarra rasguea | acorde |
 | Ciudad | `lib/scenes/city/` | el aldeano se detiene, saluda y habla | corazones y estrellas pixel | saludo grupal |
 
-La Ciudad es una plaza isométrica en pixel art (se dibuja a baja resolución y se escala
+La Ciudad es una calle isométrica en pixel art que cruza toda la pantalla (se dibuja a baja resolución y se escala
 sin suavizado); los aldeanos son diseños originales (`lib/scenes/common/villagers.dart`).
 
 Arquitectura: `lib/input/input_normalizer.dart` (métricas por puntero y clasificación
