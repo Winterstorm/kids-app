@@ -6,6 +6,7 @@ import 'package:kids_app/design/tokens.dart';
 import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/common/things.dart';
+import 'package:kids_app/scenes/learn/hide_and_seek_scene.dart';
 import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
 import 'package:kids_app/scenes/speech/sound_world_scene.dart';
 import 'package:kids_app/scenes/speech/who_says_scene.dart';
@@ -210,6 +211,41 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(state.target, isNot(target));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'hide and seek: empty spots wobble, the right one finds the duck',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: HideAndSeekScene(random: Random(2))),
+      );
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final state = tester.state<HideAndSeekSceneState>(
+        find.byType(HideAndSeekScene),
+      );
+      expect(state.phase, HidePhase.hidden);
+      expect(state.spoken, ['hide_go', 'hide_where']);
+      final empty = HidingSpot.values.firstWhere((s) => s != state.spot);
+      await tester.tapAt(state.spotRects[empty]!.center);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(state.phase, HidePhase.hidden);
+      final spot = state.spot;
+      await tester.tapAt(state.spotRects[spot]!.center);
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.phase, HidePhase.found);
+      expect(state.spoken.last, spot.foundLine);
+      // The duck comes back out and hides somewhere else.
+      for (var i = 0; i < 160; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.phase, HidePhase.hidden);
+      expect(state.spot, isNot(spot));
       expect(tester.takeException(), isNull);
     },
   );

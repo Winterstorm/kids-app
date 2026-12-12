@@ -48,6 +48,8 @@ class SceneIconPainter extends CustomPainter {
         _soundWorld(canvas, size);
       case 'speech_who_says':
         _whoSays(canvas, size);
+      case 'learn_hide':
+        _hide(canvas, size);
       default:
         _egg(canvas, size);
     }
@@ -145,6 +147,42 @@ class SceneIconPainter extends CustomPainter {
         pixel: false,
       );
     }
+  }
+
+  /// The duck peeking out from behind a bush now and then.
+  void _hide(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final cycle = _t % 3.2;
+    final peek = cycle > 1.6 ? sin(pi * (cycle - 1.6) / 1.6) : 0.0;
+    paintThing(
+      canvas,
+      Thing.pato,
+      Offset(w * (0.5 + peek * 0.28), h * 0.86),
+      h * 0.42,
+      ThingPose(time: _t),
+    );
+    var bush = Path();
+    for (final (dx, dy, r, v) in [
+      (0.32, 0.6, 0.2, 0),
+      (0.68, 0.6, 0.2, 1),
+      (0.5, 0.48, 0.26, 2),
+      (0.4, 0.72, 0.2, 3),
+      (0.6, 0.72, 0.2, 4),
+    ]) {
+      bush = Path.combine(
+        PathOperation.union,
+        bush,
+        placed(crayonCircles[v], Offset(w * dx, h * dy), w * r),
+      );
+    }
+    canvas.drawPath(bush, Paint()..color = Palette.leaf);
+    canvas.drawPath(
+      bush,
+      Paint()
+        ..color = Palette.inkFor(Palette.leaf)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Line.width,
+    );
   }
 
   /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,

@@ -10,6 +10,7 @@ import '../design/tokens.dart';
 import 'bubbles/bubbles_scene.dart';
 import 'city/animal_city_scene.dart';
 import 'instruments/instruments_scene.dart';
+import 'learn/hide_and_seek_scene.dart';
 import 'learn/what_is_this_scene.dart';
 import 'menu_icons.dart';
 import 'slime/slime_scene.dart';
@@ -74,7 +75,7 @@ final List<SceneGroup> sceneGroups = [
   SceneGroup('learning', 'Palabras, números y lógica', MenuWorld.daylight, [
     SceneInfo('learn_what', '¿Qué es esto?', (_) => const WhatIsThisScene()),
     const SceneInfo('learn_where', '¿Dónde está?'),
-    const SceneInfo('learn_hide', 'Escondidas'),
+    SceneInfo('learn_hide', 'Escondidas', (_) => const HideAndSeekScene()),
     const SceneInfo('learn_count', 'Uno, dos, tres'),
     const SceneInfo('learn_pairs', 'Cada uno con su pareja'),
     const SceneInfo('learn_sort', 'A ordenar'),

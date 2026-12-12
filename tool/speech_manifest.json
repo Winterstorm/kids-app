@@ -32,5 +32,10 @@
   "this_bird": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pajarito.\"]",
   "ask_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Quién dice muu?\"]",
   "found_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"¡La vaca! La vaca dice muu.\"]",
-  "this_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"Es la vaca.\"]"
+  "this_cow": "[[\"kokoro\",\"ef_dora\",1.0],\"Es la vaca.\"]",
+  "hide_go": "[[\"kokoro\",\"ef_dora\",1.0],\"¡A esconderse!\"]",
+  "hide_where": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está el pato?\"]",
+  "found_bush": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba detrás del arbusto.\"]",
+  "found_box": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba dentro de la caja.\"]",
+  "found_bucket": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba debajo del balde.\"]"
 }

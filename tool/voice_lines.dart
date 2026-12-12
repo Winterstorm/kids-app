@@ -64,6 +64,12 @@ final Map<String, String> voiceLines = {
     'found_$kind': '¡${_cap(name)}! ${_cap(name)} dice $sound.',
     'this_$kind': 'Es $name.',
   },
+  // "Escondidas".
+  'hide_go': '¡A esconderse!',
+  'hide_where': '¿Dónde está el pato?',
+  'found_bush': '¡Aquí está! Estaba detrás del arbusto.',
+  'found_box': '¡Aquí está! Estaba dentro de la caja.',
+  'found_bucket': '¡Aquí está! Estaba debajo del balde.',
   'look': '¡Mira!',
   'again': '¡Otra vez!',
 };
