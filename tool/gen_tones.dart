@@ -1,5 +1,6 @@
 // Generates soft pentatonic notes as 16-bit mono WAV files.
-// Run: dart run tool/gen_tones.dart
+// Run: dart run tool/gen_tones.dart [name prefix ...]
+// With prefixes (e.g. `inst_guitar inst_bell`) only matching sounds are rewritten.
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -21,21 +22,23 @@ const frequencies = [
   1318.51,
 ];
 
-void main() {
+void main(List<String> prefixes) {
   final outDir = Directory('assets/sounds')..createSync(recursive: true);
-  for (var i = 0; i < frequencies.length; i++) {
-    File(
-      '${outDir.path}/note_$i.wav',
-    ).writeAsBytesSync(_wav(_note(frequencies[i])));
+  bool wanted(String name) =>
+      prefixes.isEmpty || prefixes.any((p) => name.startsWith(p));
+  var written = 0;
+  void write(String name, List<double> Function() samples) {
+    if (!wanted(name)) return;
+    File('${outDir.path}/$name.wav').writeAsBytesSync(_wav(samples()));
+    written++;
   }
-  File('${outDir.path}/drag_loop.wav').writeAsBytesSync(_wav(_dragLoop()));
-  final extra = sceneSounds();
-  extra.forEach((name, samples) {
-    File('${outDir.path}/$name.wav').writeAsBytesSync(_wav(samples));
-  });
-  stdout.writeln(
-    'Generated ${frequencies.length} notes + drag loop + ${extra.length} scene sounds in ${outDir.path}',
-  );
+
+  for (var i = 0; i < frequencies.length; i++) {
+    write('note_$i', () => _note(frequencies[i]));
+  }
+  write('drag_loop', _dragLoop);
+  sceneSounds().forEach((name, samples) => write(name, () => samples));
+  stdout.writeln('Generated $written sounds in ${outDir.path}');
 }
 
 /// Soft shimmering pad for drags. Every component completes a whole number of cycles

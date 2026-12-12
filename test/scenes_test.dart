@@ -247,6 +247,25 @@ void main() {
     expect(state.bubbles.contains(hidden), isTrue);
   });
 
+  testWidgets('touching the sun wakes it up', (tester) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: BubblesScene(random: Random(1))));
+    await tester.pump(const Duration(milliseconds: 50));
+    final state = tester.state<BubblesSceneState>(find.byType(BubblesScene));
+    expect(state.sunAwake, isFalse);
+    final before = state.popped;
+    await tester.tapAt(const Offset(393 * 0.8, 852 * 0.12));
+    await tester.pump();
+    expect(state.sunAwake, isTrue);
+    expect(state.popped, before);
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.sunAwake, isFalse);
+  });
+
   testWidgets('bubbles keep rising and pop when touched', (tester) async {
     await tester.pumpWidget(MaterialApp(home: BubblesScene(random: Random(1))));
     final state = tester.state<BubblesSceneState>(find.byType(BubblesScene));

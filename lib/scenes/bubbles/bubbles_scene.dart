@@ -122,6 +122,10 @@ class BubblesSceneState extends State<BubblesScene>
     }
     _pops.removeWhere((p) => p.age > _Pop.life);
     _drops.tick(dt);
+    // Joy holds for a moment, then fades so the sun dozes off again.
+    _sunJoy = max(0, _sunJoy - dt / 3.5);
+    _sunBounceVel += (-_sunBounce * 160 - _sunBounceVel * 10) * dt;
+    _sunBounce += _sunBounceVel * dt;
   }
 
   Bubble _spawn(Offset at, {double? radius}) {
@@ -178,6 +182,50 @@ class BubblesSceneState extends State<BubblesScene>
   bool _visible(Bubble b) =>
       _size.isEmpty || b.position.dy - b.radius * 0.5 < _hillTop(b.position.dx);
 
+  // ---- Sun ---------------------------------------------------------------------------
+
+  static const _sunRadius = 46.0;
+
+  Offset get _sunCenter => Offset(_size.width * 0.8, _size.height * 0.12);
+
+  /// 1 right after the sun is touched, easing back to 0 (asleep) over a few seconds.
+  double _sunJoy = 0;
+
+  /// Spring for the sun's little squash-and-stretch bounce.
+  double _sunBounce = 0, _sunBounceVel = 0;
+
+  @visibleForTesting
+  bool get sunAwake => _sunJoy > 0.15;
+
+  bool _onSun(Offset p) =>
+      !_size.isEmpty &&
+      (p - _sunCenter).distance <= _sunRadius + BubblesScene.hitSlop;
+
+  void _wakeSun() {
+    HapticFeedback.lightImpact();
+    final wasAwake = sunAwake;
+    _sunJoy = 1;
+    _sunBounceVel += 9;
+    if (!wasAwake) {
+      // A soft rising "hello" from the bells.
+      _engine.hit('inst_bell_4', volume: 0.3);
+      _engine.hit('inst_bell_7', volume: 0.22, speed: 1.0);
+    }
+    for (var i = 0; i < 10; i++) {
+      final a = i / 10 * 2 * pi;
+      _drops.add(
+        Particle(
+          position: _sunCenter + Offset(cos(a), sin(a)) * _sunRadius,
+          velocity: Offset(cos(a), sin(a)) * (70 + _random.nextDouble() * 40),
+          color: Palette.sun,
+          size: 8 + _random.nextDouble() * 5,
+          life: 0.8,
+          gravity: 0,
+        ),
+      );
+    }
+  }
+
   void _pop(Bubble b, {double volume = 0.5}) {
     bubbles.remove(b);
     popped++;
@@ -209,6 +257,11 @@ class BubblesSceneState extends State<BubblesScene>
   void onTouchDown(TouchPoint p) {
     _lastTouch = p.position;
     if (p.isPalm) return;
+    if (_onSun(p.position)) {
+      _wakeSun();
+      _popper.add(p.id);
+      return;
+    }
     final b = _bubbleAt(p.position);
     if (b != null) {
       HapticFeedback.lightImpact();
@@ -307,18 +360,36 @@ class BubblesSceneState extends State<BubblesScene>
       Offset.zero & size,
       Paint()..color = const Color(0xFFFFE6C9),
     );
-    // Flat sun with a slow breathing halo.
-    final sun = Offset(size.width * 0.8, size.height * 0.12);
+    // Flat sun with a slow breathing halo. It dozes; a touch wakes it up smiling, with
+    // a bounce and a brighter halo, and it slowly falls asleep again.
+    final sun = _sunCenter;
     final breathe = 1 + sin(_time * 2 * pi / Motion.idlePeriod) * 0.03;
+    final joy = Curves.easeOut.transform(min(1.0, _sunJoy * 1.5));
     canvas.drawCircle(
       sun,
-      70 * breathe,
-      Paint()..color = const Color(0x55FFB84C),
+      (70 + 16 * joy) * breathe,
+      Paint()
+        ..color = Color.lerp(
+          const Color(0x55FFB84C),
+          const Color(0x88FFC861),
+          joy,
+        )!,
     );
-    final disc = placed(crayonCircles[0], sun, 46);
+    canvas.save();
+    canvas.translate(sun.dx, sun.dy);
+    canvas.scale(1 + _sunBounce * 0.08, 1 - _sunBounce * 0.08);
+    canvas.rotate(sin(_time * 5) * 0.06 * joy);
+    final disc = placed(crayonCircles[0], Offset.zero, _sunRadius);
     canvas.drawPath(disc, Paint()..color = Palette.sun);
     canvas.drawPath(disc, _outline(Palette.inkFor(Palette.sun)));
-    paintFace(canvas, sun + const Offset(0, 4), 48, mood: Mood.sleepy);
+    paintFace(
+      canvas,
+      const Offset(0, 4),
+      48,
+      mood: sunAwake ? Mood.happy : Mood.sleepy,
+      blush: Color.lerp(const Color(0x66FF7A8A), const Color(0xAAFF6F7F), joy)!,
+    );
+    canvas.restore();
     // Two clouds drifting very slowly.
     for (final (y, speed, scale) in [(0.22, 6.0, 0.9), (0.36, 4.0, 0.7)]) {
       final x =

@@ -26,8 +26,8 @@ Map<String, List<double>> sceneSounds() {
     final f = instrumentFreqs[i];
     out['inst_marimba_$i'] = _norm(_marimba(f), 0.55);
     out['inst_flute_$i'] = _norm(_flute(f * 2, i), 0.45);
-    out['inst_bell_$i'] = _norm(_bell(f * 2), 0.45);
-    out['inst_guitar_$i'] = _norm(_guitar(f / 2, i), 0.55);
+    out['inst_bell_$i'] = _norm(_bell(f), 0.4);
+    out['inst_guitar_$i'] = _norm(_guitar(f / 2, i), 0.45);
   }
   for (var i = 0; i < drumFreqs.length; i++) {
     out['inst_drum_$i'] = _norm(_drum(drumFreqs[i], i), 0.9);
@@ -85,15 +85,18 @@ List<double> _flute(double f, int seed) {
   });
 }
 
+/// Soft celesta-like bell: one octave lower than a glockenspiel, mostly fundamental,
+/// with faint overtones that fade out fast so the strike never sounds piercing.
 List<double> _bell(double f) {
   const ratios = [1.0, 2.0, 2.76, 5.4];
-  const amps = [1.0, 0.5, 0.3, 0.12];
+  const amps = [1.0, 0.3, 0.12, 0.03];
+  const decays = [2.2, 5.0, 8.0, 14.0];
   return _render(1.6, (t) {
     var v = 0.0;
     for (var k = 0; k < ratios.length; k++) {
-      v += amps[k] * sin(2 * pi * f * ratios[k] * t) * exp(-t * (2 + k * 1.8));
+      v += amps[k] * sin(2 * pi * f * ratios[k] * t) * exp(-t * decays[k]);
     }
-    return v * _attack(t, 0.003) * _tail(t, 1.6);
+    return v * _attack(t, 0.008) * _tail(t, 1.6);
   });
 }
 
@@ -102,19 +105,23 @@ List<double> _guitar(double f, int seed) {
   final rnd = Random(seed + 101);
   final period = (_sr / f).round();
   final line = List<double>.generate(period, (_) => rnd.nextDouble() * 2 - 1);
-  // Soften the pluck so it sounds like a nylon string, not a harpsichord.
-  for (var k = 0; k < 2; k++) {
+  // Soften the pluck so it sounds like a nylon string plucked with the thumb, not a
+  // harpsichord: a heavily smoothed excitation has few high harmonics to begin with.
+  for (var k = 0; k < 8; k++) {
     for (var i = 1; i < period; i++) {
       line[i] = (line[i] + line[i - 1]) / 2;
     }
   }
   var idx = 0;
+  var lp = 0.0;
   return _render(1.6, (t) {
     final next = (idx + 1) % period;
     final v = line[idx];
-    line[idx] = 0.996 * 0.5 * (line[idx] + line[next]);
+    line[idx] = 0.995 * 0.5 * (line[idx] + line[next]);
     idx = next;
-    return v * _attack(t, 0.002) * _tail(t, 1.6);
+    // Gentle low-pass on the output takes the remaining edge off the attack.
+    lp += (v - lp) * 0.35;
+    return lp * _attack(t, 0.006) * _tail(t, 1.6);
   });
 }
 
@@ -163,11 +170,15 @@ List<double> _squish() {
   var phase = 0.0;
   var lp = 0.0;
   return _render(0.4, (t) {
-    final freq = 90 + 170 * exp(-t * 12) + 15 * sin(2 * pi * 18 * t) * exp(-t * 6);
+    final freq =
+        90 + 170 * exp(-t * 12) + 15 * sin(2 * pi * 18 * t) * exp(-t * 6);
     phase += 2 * pi * freq / _sr;
     final cutoff = 0.02 + 0.25 * exp(-t * 14);
     lp += ((rnd.nextDouble() - 0.5) - lp) * cutoff;
-    return (sin(phase) * 0.8 + lp * 2.2) * exp(-t * 7) * _attack(t, 0.006) * _tail(t, 0.4);
+    return (sin(phase) * 0.8 + lp * 2.2) *
+        exp(-t * 7) *
+        _attack(t, 0.006) *
+        _tail(t, 0.4);
   });
 }
 
