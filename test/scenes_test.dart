@@ -9,6 +9,7 @@ import 'package:kids_app/scenes/common/things.dart';
 import 'package:kids_app/scenes/learn/counting_scene.dart';
 import 'package:kids_app/scenes/learn/hide_and_seek_scene.dart';
 import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
+import 'package:kids_app/scenes/learn/where_is_scene.dart';
 import 'package:kids_app/scenes/speech/sound_world_scene.dart';
 import 'package:kids_app/scenes/speech/who_says_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
@@ -287,6 +288,41 @@ void main() {
     expect(state.ducks.length, isNot(n));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'where is: the other object introduces itself, the right one answers',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: WhereIsScene(random: Random(6))),
+      );
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final state = tester.state<WhereIsSceneState>(find.byType(WhereIsScene));
+      final target = state.target!;
+      expect(state.spoken, ['where_${target.name}']);
+      final other = state.slots.firstWhere((s) => s.thing != target);
+      await tester.tapAt(other.center);
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.spoken.skip(1), [
+        'is_${other.thing.name}',
+        'where_${target.name}',
+      ]);
+      final right = state.slots.firstWhere((s) => s.thing == target);
+      await tester.tapAt(right.center);
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.spoken.last, 'here_${target.name}');
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.target, isNot(target));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a tap on the house button returns to the menu', (tester) async {
     await openFreePlay(tester);

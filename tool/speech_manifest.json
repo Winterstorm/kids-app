@@ -47,5 +47,20 @@
   "num_4": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cuatro!\"]",
   "total_4": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cuatro patitos!\"]",
   "num_5": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cinco!\"]",
-  "total_5": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cinco patitos!\"]"
+  "total_5": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cinco patitos!\"]",
+  "where_pelota": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está la pelota?\"]",
+  "here_pelota": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está la pelota!\"]",
+  "is_pelota": "[[\"kokoro\",\"ef_dora\",1.0],\"Es la pelota.\"]",
+  "where_pato": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está el pato?\"]",
+  "here_pato": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está el pato!\"]",
+  "is_pato": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pato.\"]",
+  "where_pan": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está el pan?\"]",
+  "here_pan": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está el pan!\"]",
+  "is_pan": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pan.\"]",
+  "where_pera": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está la pera?\"]",
+  "here_pera": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está la pera!\"]",
+  "is_pera": "[[\"kokoro\",\"ef_dora\",1.0],\"Es la pera.\"]",
+  "where_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está el pez?\"]",
+  "here_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está el pez!\"]",
+  "is_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"Es el pez.\"]"
 }

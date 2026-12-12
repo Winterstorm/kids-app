@@ -13,6 +13,7 @@ import 'instruments/instruments_scene.dart';
 import 'learn/counting_scene.dart';
 import 'learn/hide_and_seek_scene.dart';
 import 'learn/what_is_this_scene.dart';
+import 'learn/where_is_scene.dart';
 import 'menu_icons.dart';
 import 'slime/slime_scene.dart';
 import 'speech/sound_world_scene.dart';
@@ -75,7 +76,7 @@ final List<SceneGroup> sceneGroups = [
   ]),
   SceneGroup('learning', 'Palabras, números y lógica', MenuWorld.daylight, [
     SceneInfo('learn_what', '¿Qué es esto?', (_) => const WhatIsThisScene()),
-    const SceneInfo('learn_where', '¿Dónde está?'),
+    SceneInfo('learn_where', '¿Dónde está?', (_) => const WhereIsScene()),
     SceneInfo('learn_hide', 'Escondidas', (_) => const HideAndSeekScene()),
     SceneInfo('learn_count', 'Uno, dos, tres', (_) => const CountingScene()),
     const SceneInfo('learn_pairs', 'Cada uno con su pareja'),

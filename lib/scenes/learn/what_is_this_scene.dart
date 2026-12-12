@@ -199,7 +199,7 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
 
   void _paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    _paintRoom(canvas, size);
+    paintLearnRoom(canvas, size);
     final landscape = size.width > size.height;
     final n = slots.length;
     final thingSize = landscape
@@ -210,7 +210,7 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
       final base = landscape
           ? Offset(size.width * (0.12 + f * 0.76), size.height * 0.74)
           : _portraitBase(size, i, n, thingSize);
-      _paintRug(canvas, base, thingSize, i);
+      paintRug(canvas, base, thingSize, i);
       final pop = s.leaving
           ? Curves.easeIn.transform(s.shown)
           : Curves.elasticOut.transform(s.shown.clamp(0.0, 1.0));
@@ -246,54 +246,6 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
     return Offset(
       size.width * x,
       centerY - thingCenter.dy * thingSize / thingHeight,
-    );
-  }
-
-  /// Soft daylight room: blue wall fading to paper, a low window of sky, and a floor.
-  void _paintRoom(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFD3ECFA), Palette.paper],
-        ).createShader(rect),
-    );
-    // A big rounded floor band in landscape, where the rugs sit in a row.
-    if (size.width <= size.height) return;
-    final floor = RRect.fromRectAndCorners(
-      Rect.fromLTRB(-20, size.height * 0.62, size.width + 20, size.height + 40),
-      topLeft: const Radius.circular(60),
-      topRight: const Radius.circular(60),
-    );
-    canvas.drawRRect(floor, Paint()..color = const Color(0xFFFFE9B8));
-    canvas.drawRRect(
-      floor,
-      Paint()
-        ..color = Palette.inkFor(Palette.lemon)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = Line.width,
-    );
-  }
-
-  static const _rugColors = [Palette.pink, Palette.mint, Palette.lilac];
-
-  void _paintRug(Canvas canvas, Offset base, double size, int i) {
-    final color = _rugColors[i % _rugColors.length];
-    final rug = Rect.fromCenter(
-      center: base + Offset(0, size * 0.02),
-      width: size * 1.15,
-      height: size * 0.3,
-    );
-    canvas.drawOval(rug, Paint()..color = Palette.light(color));
-    canvas.drawOval(
-      rug,
-      Paint()
-        ..color = Palette.inkFor(color)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = Line.width,
     );
   }
 

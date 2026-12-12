@@ -52,6 +52,8 @@ class SceneIconPainter extends CustomPainter {
         _hide(canvas, size);
       case 'learn_count':
         _count(canvas, size);
+      case 'learn_where':
+        _whereIs(canvas, size);
       default:
         _egg(canvas, size);
     }
@@ -185,6 +187,54 @@ class SceneIconPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = Line.width,
     );
+  }
+
+  /// A ball and a duck under a question mark; one, then the other, acts.
+  void _whereIs(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final pick = (_t / 2).floor() % 2;
+    final local = _t % 2;
+    final things = [Thing.pelota, Thing.pato];
+    for (var i = 0; i < 2; i++) {
+      final base = Offset(w * (0.3 + i * 0.4), h * 0.86);
+      final s = h * 0.46;
+      final active = i == pick && local > 0.6 && local < 1.6;
+      paintThing(
+        canvas,
+        things[i],
+        base,
+        s,
+        ThingPose(
+          action: active ? ((local - 0.6) / 1.0).clamp(0.0, 1.0) : null,
+          time: _t + i,
+        ),
+      );
+    }
+    // A question mark bubble over the pair.
+    final c = Offset(w * 0.5, h * 0.2);
+    final r = h * 0.14 * (1 + 0.05 * sin(_t * 3));
+    canvas.drawCircle(c, r, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = Palette.ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Line.width * 0.8,
+    );
+    final text = TextPainter(
+      text: TextSpan(
+        text: '?',
+        style: TextStyle(
+          color: Palette.ink,
+          fontSize: r * 1.4,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(canvas, c - Offset(text.width / 2, text.height / 2));
   }
 
   /// Three ducklings; numbers pop up over them one by one, then start again.

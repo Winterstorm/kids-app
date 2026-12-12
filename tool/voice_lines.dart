@@ -38,6 +38,15 @@ const _articles = {
   'pez': 'Un',
 };
 
+/// Definite article per object ("¿Dónde está la pelota?").
+const _definite = {
+  'pelota': 'la',
+  'pato': 'el',
+  'pan': 'el',
+  'pera': 'la',
+  'pez': 'el',
+};
+
 /// "¿Quién dice muu?": each animal's name (with article) and its sound in Spanish.
 const _animals = {
   'dog': ('el perro', 'guau'),
@@ -76,6 +85,12 @@ final Map<String, String> voiceLines = {
   for (final (i, n) in _numbers.indexed) ...{
     'num_${i + 1}': '¡${_cap(n)}!',
     'total_${i + 1}': i == 0 ? '¡Un patito!' : '¡${_cap(n)} patitos!',
+  },
+  // "¿Dónde está…?": the question, the answer, and an object introducing itself.
+  for (final o in _objects) ...{
+    'where_$o': '¿Dónde está ${_definite[o]} $o?',
+    'here_$o': '¡Aquí está ${_definite[o]} $o!',
+    'is_$o': 'Es ${_definite[o]} $o.',
   },
   'look': '¡Mira!',
   'again': '¡Otra vez!',
