@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kids_app/design/tokens.dart';
 import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
+import 'package:kids_app/scenes/common/things.dart';
+import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
 import 'package:kids_app/scenes/scene_manager.dart';
 import 'package:kids_app/scenes/slime/slime_scene.dart';
@@ -108,6 +110,41 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
     expect(find.byKey(const ValueKey('menu-free_play')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('touching an object names it twice, then the set changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: WhatIsThisScene(random: Random(3))),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final state = tester.state<WhatIsThisSceneState>(
+      find.byType(WhatIsThisScene),
+    );
+    final first = state.slots.map((s) => s.thing).toList();
+    final target = state.slots.firstWhere((s) => s.thing != Thing.pato);
+    await tester.tapAt(target.center);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.spoken, [target.thing.word, target.thing.phrase]);
+
+    // After enough namings the objects leave and a different set comes in.
+    for (var n = 1; n < WhatIsThisScene.namingsPerSet; n++) {
+      await tester.tapAt(state.slots.first.center);
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final second = state.slots.map((s) => s.thing).toList();
+    expect(second.where(first.contains).length, lessThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
   });
 

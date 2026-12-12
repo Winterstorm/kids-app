@@ -10,6 +10,7 @@ import '../design/tokens.dart';
 import 'bubbles/bubbles_scene.dart';
 import 'city/animal_city_scene.dart';
 import 'instruments/instruments_scene.dart';
+import 'learn/what_is_this_scene.dart';
 import 'menu_icons.dart';
 import 'slime/slime_scene.dart';
 import 'synth/continuous_synth_scene.dart';
@@ -60,19 +61,14 @@ final List<SceneGroup> sceneGroups = [
     SceneInfo('speech_who_says', '¿Quién dice muu?'),
     SceneInfo('speech_voice', 'La voz mueve cosas'),
   ]),
-  SceneGroup(
-    'learning',
-    'Palabras, números y lógica',
-    MenuWorld.daylight,
-    const [
-      SceneInfo('learn_what', '¿Qué es esto?'),
-      SceneInfo('learn_where', '¿Dónde está?'),
-      SceneInfo('learn_hide', 'Escondidas'),
-      SceneInfo('learn_count', 'Uno, dos, tres'),
-      SceneInfo('learn_pairs', 'Cada uno con su pareja'),
-      SceneInfo('learn_sort', 'A ordenar'),
-    ],
-  ),
+  SceneGroup('learning', 'Palabras, números y lógica', MenuWorld.daylight, [
+    SceneInfo('learn_what', '¿Qué es esto?', (_) => const WhatIsThisScene()),
+    const SceneInfo('learn_where', '¿Dónde está?'),
+    const SceneInfo('learn_hide', 'Escondidas'),
+    const SceneInfo('learn_count', 'Uno, dos, tres'),
+    const SceneInfo('learn_pairs', 'Cada uno con su pareja'),
+    const SceneInfo('learn_sort', 'A ordenar'),
+  ]),
 ];
 
 /// Owns the menu and the active scene. The menu is child-facing (each button shows a

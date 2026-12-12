@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../skins/meadow/meadow_sprites.dart';
 import '../design/tokens.dart';
+import 'common/things.dart';
 import 'common/villagers.dart';
 import 'instruments/instruments_scene.dart';
 
@@ -40,10 +41,47 @@ class SceneIconPainter extends CustomPainter {
         _instruments(canvas, size);
       case 'city':
         _city(canvas, size);
+      case 'learn_what':
+        _whatIsThis(canvas, size);
       default:
         _egg(canvas, size);
     }
     canvas.restore();
+  }
+
+  /// Two objects on a rug; every few seconds one of them does its thing, as in the scene.
+  void _whatIsThis(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rug = Rect.fromCenter(
+      center: Offset(w * 0.5, h * 0.8),
+      width: w * 0.9,
+      height: h * 0.24,
+    );
+    canvas.drawOval(rug, Paint()..color = Palette.light(Palette.pink));
+    canvas.drawOval(
+      rug,
+      Paint()
+        ..color = Palette.inkFor(Palette.pink)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Line.width,
+    );
+    final cycle = _t % 5;
+    for (final (thing, x, start) in [
+      (Thing.pera, 0.3, 0.0),
+      (Thing.pelota, 0.7, 2.5),
+    ]) {
+      final local = cycle - start;
+      final action = local >= 0 && local < thing.actionSeconds
+          ? local / thing.actionSeconds
+          : null;
+      paintThing(
+        canvas,
+        thing,
+        Offset(w * x, h * 0.8),
+        h * 0.5,
+        ThingPose(action: action, time: _t),
+      );
+    }
   }
 
   /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,
