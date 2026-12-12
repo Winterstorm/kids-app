@@ -50,6 +50,8 @@ class SceneIconPainter extends CustomPainter {
         _whoSays(canvas, size);
       case 'learn_hide':
         _hide(canvas, size);
+      case 'learn_count':
+        _count(canvas, size);
       default:
         _egg(canvas, size);
     }
@@ -183,6 +185,43 @@ class SceneIconPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = Line.width,
     );
+  }
+
+  /// Three ducklings; numbers pop up over them one by one, then start again.
+  void _count(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final shown = (_t % 4.8 / 1.2).floor(); // 0..3, then a pause on 3
+    for (var i = 0; i < 3; i++) {
+      final base = Offset(w * (0.22 + i * 0.28), h * 0.88);
+      final s = h * 0.34;
+      paintThing(canvas, Thing.pato, base, s, ThingPose(time: _t + i));
+      if (i < shown) {
+        final c = base + Offset(0, -s * 1.25);
+        final r = s * 0.24;
+        canvas.drawCircle(c, r, Paint()..color = Palette.sun);
+        canvas.drawCircle(
+          c,
+          r,
+          Paint()
+            ..color = Palette.inkFor(Palette.sun)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = Line.width * 0.8,
+        );
+        final text = TextPainter(
+          text: TextSpan(
+            text: '${i + 1}',
+            style: TextStyle(
+              color: Palette.ink,
+              fontSize: r * 1.35,
+              fontWeight: FontWeight.w800,
+              height: 1,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        text.paint(canvas, c - Offset(text.width / 2, text.height / 2));
+      }
+    }
   }
 
   /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,

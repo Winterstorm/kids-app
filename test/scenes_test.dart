@@ -6,6 +6,7 @@ import 'package:kids_app/design/tokens.dart';
 import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/common/things.dart';
+import 'package:kids_app/scenes/learn/counting_scene.dart';
 import 'package:kids_app/scenes/learn/hide_and_seek_scene.dart';
 import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
 import 'package:kids_app/scenes/speech/sound_world_scene.dart';
@@ -249,6 +250,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('counting: each duckling gets the next number, then the total', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: CountingScene(random: Random(3))),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final state = tester.state<CountingSceneState>(find.byType(CountingScene));
+    expect(state.phase, CountPhase.counting);
+    final n = state.ducks.length;
+    // Touch them right to left: numbers follow touch order, not position.
+    for (final d in state.ducks.reversed.toList()) {
+      await tester.tapAt(d.center);
+      await tester.pump(const Duration(milliseconds: 300));
+      // A second touch on a counted duckling does not count again.
+      await tester.tapAt(d.center);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(
+      [for (final d in state.ducks.reversed) d.number],
+      [for (var i = 1; i <= n; i++) i],
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.spoken, [for (var i = 1; i <= n; i++) 'num_$i', 'total_$n']);
+    // Then they leave and a group of another size comes in.
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.phase, CountPhase.counting);
+    expect(state.ducks.length, isNot(n));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a tap on the house button returns to the menu', (tester) async {
     await openFreePlay(tester);

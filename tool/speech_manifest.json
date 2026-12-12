@@ -37,5 +37,15 @@
   "hide_where": "[[\"kokoro\",\"ef_dora\",1.0],\"¿Dónde está el pato?\"]",
   "found_bush": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba detrás del arbusto.\"]",
   "found_box": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba dentro de la caja.\"]",
-  "found_bucket": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba debajo del balde.\"]"
+  "found_bucket": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Aquí está! Estaba debajo del balde.\"]",
+  "num_1": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Uno!\"]",
+  "total_1": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Un patito!\"]",
+  "num_2": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Dos!\"]",
+  "total_2": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Dos patitos!\"]",
+  "num_3": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Tres!\"]",
+  "total_3": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Tres patitos!\"]",
+  "num_4": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cuatro!\"]",
+  "total_4": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cuatro patitos!\"]",
+  "num_5": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cinco!\"]",
+  "total_5": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Cinco patitos!\"]"
 }

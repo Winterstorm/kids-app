@@ -47,6 +47,8 @@ const _animals = {
   'cow': ('la vaca', 'muu'),
 };
 
+const _numbers = ['uno', 'dos', 'tres', 'cuatro', 'cinco'];
+
 String _cap(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
 
 final Map<String, String> voiceLines = {
@@ -70,6 +72,11 @@ final Map<String, String> voiceLines = {
   'found_bush': '¡Aquí está! Estaba detrás del arbusto.',
   'found_box': '¡Aquí está! Estaba dentro de la caja.',
   'found_bucket': '¡Aquí está! Estaba debajo del balde.',
+  // "Uno, dos, tres": each number as it is counted, then the total.
+  for (final (i, n) in _numbers.indexed) ...{
+    'num_${i + 1}': '¡${_cap(n)}!',
+    'total_${i + 1}': i == 0 ? '¡Un patito!' : '¡${_cap(n)} patitos!',
+  },
   'look': '¡Mira!',
   'again': '¡Otra vez!',
 };

@@ -10,6 +10,7 @@ import '../design/tokens.dart';
 import 'bubbles/bubbles_scene.dart';
 import 'city/animal_city_scene.dart';
 import 'instruments/instruments_scene.dart';
+import 'learn/counting_scene.dart';
 import 'learn/hide_and_seek_scene.dart';
 import 'learn/what_is_this_scene.dart';
 import 'menu_icons.dart';
@@ -76,7 +77,7 @@ final List<SceneGroup> sceneGroups = [
     SceneInfo('learn_what', '¿Qué es esto?', (_) => const WhatIsThisScene()),
     const SceneInfo('learn_where', '¿Dónde está?'),
     SceneInfo('learn_hide', 'Escondidas', (_) => const HideAndSeekScene()),
-    const SceneInfo('learn_count', 'Uno, dos, tres'),
+    SceneInfo('learn_count', 'Uno, dos, tres', (_) => const CountingScene()),
     const SceneInfo('learn_pairs', 'Cada uno con su pareja'),
     const SceneInfo('learn_sort', 'A ordenar'),
   ]),
