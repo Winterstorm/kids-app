@@ -462,3 +462,31 @@ void _fish(Canvas c, double? a, double time) {
     _ink(Palette.ink, 2),
   );
 }
+
+/// One object placed in a scene, with its touch action and entrance state.
+class ThingSlot {
+  ThingSlot(this.thing);
+
+  Thing thing;
+
+  /// Touch action progress in seconds, or null when idle.
+  double? actionTime;
+
+  /// 0 hidden .. 1 fully in (entering pops in with an overshoot).
+  double shown = 0;
+  bool leaving = false;
+
+  /// Delay before entering, to stagger a new set.
+  double enterDelay = 0;
+
+  /// Seconds left before a drag can trigger this object again.
+  double dragCooldown = 0;
+
+  /// Body circle on screen, refreshed every frame.
+  Offset center = Offset.zero;
+  double radius = 0;
+
+  double? get action => actionTime == null
+      ? null
+      : (actionTime! / thing.actionSeconds).clamp(0.0, 1.0);
+}

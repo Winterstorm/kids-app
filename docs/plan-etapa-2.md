@@ -115,6 +115,7 @@ Base:
 ## Preguntas abiertas
 
 - ¿Cómo producimos los 30–40 dibujos de objetos sin romper la guía visual?
-- ¿Qué herramienta de voz sintética usamos?
+- Voz definitiva: Kokoro (Dora) es solo provisoria. Explorar Google Cloud y ElevenLabs
+  (planes gratis o pagados) o voz humana; cambiarla es regenerar con `tool/gen_voice.dart`.
 - ¿Filtrar escenas por edad o dejar que el adulto elija?
 - Revisión por un fonoaudiólogo cuando haya prototipo.

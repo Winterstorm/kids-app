@@ -8,41 +8,7 @@ import '../../design/tokens.dart';
 import '../../input/input_normalizer.dart';
 import '../common/fx.dart';
 import '../common/things.dart';
-
-/// One object on its rug.
-class ThingSlot {
-  ThingSlot(this.thing);
-
-  Thing thing;
-
-  /// Touch action progress in seconds, or null when idle.
-  double? actionTime;
-
-  /// 0 hidden .. 1 fully in (entering pops in with an overshoot).
-  double shown = 0;
-  bool leaving = false;
-
-  /// Delay before entering, to stagger a new set.
-  double enterDelay = 0;
-
-  /// Seconds left before a drag can trigger this object again.
-  double dragCooldown = 0;
-
-  /// Body circle on screen, refreshed every frame.
-  Offset center = Offset.zero;
-  double radius = 0;
-
-  double? get action => actionTime == null
-      ? null
-      : (actionTime! / thing.actionSeconds).clamp(0.0, 1.0);
-}
-
-/// Something scheduled for scene time [at] (a line to say, or changing the set).
-class _Pending {
-  _Pending(this.at, this.run);
-  final double at;
-  final void Function() run;
-}
+import '../common/timeline.dart';
 
 /// "¿Qué es esto?" (group 3): two or three everyday objects on rugs. Touching one makes
 /// it do its thing (the ball bounces, the duck hops) and the voice names it twice,
@@ -71,8 +37,7 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
   late final Random _random = widget.random ?? Random();
   final _engine = AudioEngine.instance;
   final _sparks = ParticleField(capacity: 120);
-  final List<_Pending> _pending = [];
-  double _time = 0;
+  final _timeline = Timeline();
   int _namings = 0;
   Offset? _lastTouch;
   String? _lastQuack;
@@ -96,9 +61,11 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
     ];
   }
 
+  double get _time => _timeline.now;
+
   @override
   void tick(double dt) {
-    _time += dt;
+    _timeline.tick(dt);
     for (final s in slots) {
       if (s.enterDelay > 0) {
         s.enterDelay -= dt;
@@ -121,11 +88,6 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
         ..clear()
         ..addAll(_newSet(previous));
     }
-    for (final p in [..._pending]) {
-      if (_time < p.at) continue;
-      _pending.remove(p);
-      p.run();
-    }
     _sparks.tick(dt);
   }
 
@@ -146,8 +108,8 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
     _burst(s.center, s.radius, 6);
     if (!speak) return;
     // A new touch replaces whatever was about to be said.
-    _pending.clear();
-    var at = _time + 0.12;
+    _timeline.clear();
+    var at = 0.12;
     if (s.thing == Thing.pato) {
       // The duck quacks first, then it is named.
       final quack = _engine.variant('voice_duck', _random, avoid: _lastQuack);
@@ -155,13 +117,13 @@ class WhatIsThisSceneState extends State<WhatIsThisScene>
       _engine.hit(quack, volume: 0.7);
       at += 0.7;
     }
-    _pending
-      ..add(_Pending(at, () => _say(s.thing.word)))
-      ..add(_Pending(at + 1.0, () => _say(s.thing.phrase)));
+    _timeline
+      ..after(at, () => _say(s.thing.word))
+      ..after(at + 1.0, () => _say(s.thing.phrase));
     _namings++;
     if (_namings % WhatIsThisScene.namingsPerSet == 0) {
       // Let this naming finish, then wave the set off.
-      _pending.add(_Pending(at + 2.6, _changeSet));
+      _timeline.after(at + 2.6, _changeSet);
     }
   }
 

@@ -10,5 +10,12 @@
   "word_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Pez!\"]",
   "phrase_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"Un pez.\"]",
   "look": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Mira!\"]",
-  "again": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Otra vez!\"]"
+  "again": "[[\"kokoro\",\"ef_dora\",1.0],\"¡Otra vez!\"]",
+  "soft_pelota": "[[\"kokoro\",\"ef_dora\",1.0],\"pelota.\"]",
+  "soft_pato": "[[\"kokoro\",\"ef_dora\",1.0],\"pato.\"]",
+  "soft_pan": "[[\"kokoro\",\"ef_dora\",1.0],\"pan.\"]",
+  "soft_pera": "[[\"kokoro\",\"ef_dora\",1.0],\"pera.\"]",
+  "soft_pez": "[[\"kokoro\",\"ef_dora\",1.0],\"pez.\"]",
+  "syl_pa": "[[\"kokoro\",\"ef_dora\",1.0],\"¡pa!\"]",
+  "syl_pe": "[[\"kokoro\",\"ef_dora\",1.0],\"¡pe!\"]"
 }

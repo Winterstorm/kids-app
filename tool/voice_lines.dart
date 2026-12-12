@@ -44,6 +44,10 @@ final Map<String, String> voiceLines = {
     'word_$o': '¡${o[0].toUpperCase()}${o.substring(1)}!',
     'phrase_$o': '${_articles[o]} $o.',
   },
+  // "El mundo de un sonido": the first syllable alone, then the word said softly.
+  for (final o in _objects) 'soft_$o': '$o.',
+  'syl_pa': '¡pa!',
+  'syl_pe': '¡pe!',
   'look': '¡Mira!',
   'again': '¡Otra vez!',
 };

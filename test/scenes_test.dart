@@ -7,6 +7,7 @@ import 'package:kids_app/scenes/bubbles/bubbles_scene.dart';
 import 'package:kids_app/scenes/city/animal_city_scene.dart';
 import 'package:kids_app/scenes/common/things.dart';
 import 'package:kids_app/scenes/learn/what_is_this_scene.dart';
+import 'package:kids_app/scenes/speech/sound_world_scene.dart';
 import 'package:kids_app/scenes/instruments/instruments_scene.dart';
 import 'package:kids_app/scenes/scene_manager.dart';
 import 'package:kids_app/scenes/slime/slime_scene.dart';
@@ -145,6 +146,34 @@ void main() {
     }
     final second = state.slots.map((s) => s.thing).toList();
     expect(second.where(first.contains).length, lessThanOrEqualTo(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sound world names an object with its first syllable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: SoundWorldScene(random: Random(1))),
+    );
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final state = tester.state<SoundWorldSceneState>(
+      find.byType(SoundWorldScene),
+    );
+    final pelota = state.slots.firstWhere((s) => s.thing == Thing.pelota);
+    await tester.tapAt(pelota.center);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.spoken, ['word_pelota', 'syl_pe', 'syl_pe', 'soft_pelota']);
+
+    state.spoken.clear();
+    await tester.tapAt(state.buddyCenter);
+    for (var i = 0; i < 50; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(state.spoken, ['syl_pa', 'syl_pa', 'syl_pa']);
     expect(tester.takeException(), isNull);
   });
 

@@ -7,6 +7,7 @@ import '../design/tokens.dart';
 import 'common/things.dart';
 import 'common/villagers.dart';
 import 'instruments/instruments_scene.dart';
+import 'speech/sound_world_scene.dart';
 
 /// Animated miniature of each scene for the menu, so a child can recognize where each
 /// button leads before being able to read.
@@ -43,6 +44,8 @@ class SceneIconPainter extends CustomPainter {
         _city(canvas, size);
       case 'learn_what':
         _whatIsThis(canvas, size);
+      case 'speech_sound_world':
+        _soundWorld(canvas, size);
       default:
         _egg(canvas, size);
     }
@@ -82,6 +85,35 @@ class SceneIconPainter extends CustomPainter {
         ThingPose(action: action, time: _t),
       );
     }
+  }
+
+  /// The sound buddy puffing up and popping a "p" toward a duck, every few seconds.
+  void _soundWorld(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final cycle = _t % 3;
+    final puff = cycle < 0.6 ? cycle / 0.6 : 0.0;
+    final open = cycle >= 0.6 && cycle < 1.2 ? 1 - (cycle - 0.6) / 0.6 : 0.0;
+    paintThing(
+      canvas,
+      Thing.pato,
+      Offset(w * 0.76, h * 0.86),
+      h * 0.4,
+      ThingPose(time: _t),
+    );
+    if (open > 0) {
+      final x = w * (0.45 + (1 - open) * 0.2);
+      canvas.drawCircle(
+        Offset(x, h * 0.62),
+        w * (0.05 + (1 - open) * 0.04),
+        Paint()..color = Colors.white.withValues(alpha: open),
+      );
+    }
+    paintSoundBuddy(
+      canvas,
+      Offset(w * 0.36, h * 0.5),
+      w * 0.28,
+      BuddyPose(puff: puff, open: open, look: const Offset(1, 0.3)),
+    );
   }
 
   /// Placeholder for a scene still being made: a sleepy egg that rocks now and then,

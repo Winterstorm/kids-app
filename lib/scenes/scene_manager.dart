@@ -13,6 +13,7 @@ import 'instruments/instruments_scene.dart';
 import 'learn/what_is_this_scene.dart';
 import 'menu_icons.dart';
 import 'slime/slime_scene.dart';
+import 'speech/sound_world_scene.dart';
 import 'synth/continuous_synth_scene.dart';
 
 /// One entry of the scene menu. A scene without a [builder] is a placeholder for one
@@ -53,13 +54,17 @@ final List<SceneInfo> sceneCatalog = [
 /// The menu pages, in order. Groups 2 and 3 are planned in docs/plan-etapa-2.md.
 final List<SceneGroup> sceneGroups = [
   SceneGroup('sensory', 'Sensorial', MenuWorld.meadow, sceneCatalog),
-  SceneGroup('speech', 'Habla y sonidos', MenuWorld.dusk, const [
-    SceneInfo('speech_song', 'Canción con pausa'),
-    SceneInfo('speech_turns', 'Mi turno, tu turno'),
-    SceneInfo('speech_sound_world', 'El mundo de un sonido'),
-    SceneInfo('speech_syllables', 'Sílabas que juegan'),
-    SceneInfo('speech_who_says', '¿Quién dice muu?'),
-    SceneInfo('speech_voice', 'La voz mueve cosas'),
+  SceneGroup('speech', 'Habla y sonidos', MenuWorld.dusk, [
+    const SceneInfo('speech_song', 'Canción con pausa'),
+    const SceneInfo('speech_turns', 'Mi turno, tu turno'),
+    SceneInfo(
+      'speech_sound_world',
+      'El mundo de un sonido',
+      (_) => const SoundWorldScene(),
+    ),
+    const SceneInfo('speech_syllables', 'Sílabas que juegan'),
+    const SceneInfo('speech_who_says', '¿Quién dice muu?'),
+    const SceneInfo('speech_voice', 'La voz mueve cosas'),
   ]),
   SceneGroup('learning', 'Palabras, números y lógica', MenuWorld.daylight, [
     SceneInfo('learn_what', '¿Qué es esto?', (_) => const WhatIsThisScene()),
