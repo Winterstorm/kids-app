@@ -1,0 +1,49 @@
+// Every spoken line in the app, by id. tool/gen_voice.dart turns each one into
+// assets/speech/<id>.wav. Add lines here as scenes need them.
+
+/// Text-to-speech engine: 'kokoro' (free, local, Apache 2.0, commercial use allowed) or
+/// 'elevenlabs' (warmer; the free plan is non-commercial). Kokoro is the current pick;
+/// Google Cloud and ElevenLabs free tiers are still to be explored.
+const engine = 'kokoro';
+
+/// Kokoro voice and speed, chosen by ear (2026-12-11): Dora at normal speed.
+const kokoroVoice = 'ef_dora';
+const kokoroSpeed = 1.0;
+
+/// ElevenLabs voice used when [engine] is 'elevenlabs'; chosen with
+/// `gen_voice.dart audition`.
+const elevenVoiceId = '';
+const elevenModelId = 'eleven_multilingual_v2';
+const elevenSettings = {
+  'stability': 0.55,
+  'similarity_boost': 0.75,
+  'style': 0.25,
+  'use_speaker_boost': true,
+  'speed': 1.0,
+};
+
+/// Sentence used to compare candidate voices.
+const auditionText =
+    '¡Hola! ¡Mira, una pelota! Una pelota roja. ¿Dónde está el pato? ¡Aquí está!';
+
+/// First objects, shared by "¿Qué es esto?" and "El mundo de un sonido" (sound P).
+const _objects = ['pelota', 'pato', 'pan', 'pera', 'pez'];
+
+/// Article per object, for the second, calmer naming ("Una pelota.").
+const _articles = {
+  'pelota': 'Una',
+  'pato': 'Un',
+  'pan': 'Un',
+  'pera': 'Una',
+  'pez': 'Un',
+};
+
+final Map<String, String> voiceLines = {
+  for (final o in _objects) ...{
+    // Excited first naming, then a calm repetition (plan rule: name it twice).
+    'word_$o': '¡${o[0].toUpperCase()}${o.substring(1)}!',
+    'phrase_$o': '${_articles[o]} $o.',
+  },
+  'look': '¡Mira!',
+  'again': '¡Otra vez!',
+};

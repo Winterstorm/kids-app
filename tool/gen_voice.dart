@@ -1,0 +1,266 @@
+// Generates the app's spoken lines (tool/voice_lines.dart) with text-to-speech.
+//
+//   dart run tool/gen_voice.dart                   render every line into assets/speech/
+//                                                  (cached: only changed lines are redone)
+//   dart run tool/gen_voice.dart voices            ElevenLabs: list the account's voices
+//   dart run tool/gen_voice.dart audition <id>...  ElevenLabs: say the audition sentence
+//                                                  with each voice into build/voice_audition/
+//
+// Engines (see `engine` in voice_lines.dart):
+// - kokoro: runs locally. Needs a Python env with kokoro-onnx and the model files, by
+//   default in ~/.cache/kidsapp-tts/{venv,models} (override with KOKORO_PYTHON and
+//   KOKORO_MODELS).
+// - elevenlabs: the API key comes from ELEVENLABS_API_KEY or
+//   ~/.config/elevenlabs/api_key; it never lives in the repo. Only line texts are sent.
+//
+// Also writes lib/audio/speech_lines.dart so the app knows which lines to load.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'voice_lines.dart';
+
+const _outDir = 'assets/speech';
+const _manifestPath = 'tool/speech_manifest.json';
+const _idsPath = 'lib/audio/speech_lines.dart';
+const _elevenApi = 'https://api.elevenlabs.io/v1';
+
+String get _home => Platform.environment['HOME'] ?? '';
+
+Future<void> main(List<String> args) async {
+  switch (args.firstOrNull) {
+    case 'voices':
+      await _withEleven((client, key) => _listVoices(client, key));
+    case 'audition':
+      await _withEleven(
+        (client, key) => _audition(client, key, args.skip(1).toList()),
+      );
+    default:
+      await _renderAll();
+  }
+}
+
+/// Settings that shape the sound; part of each line's cache stamp.
+Object get _engineStamp => engine == 'kokoro'
+    ? ['kokoro', kokoroVoice, kokoroSpeed]
+    : ['elevenlabs', elevenVoiceId, elevenModelId, elevenSettings];
+
+Future<void> _renderAll() async {
+  final dir = Directory(_outDir)..createSync(recursive: true);
+  final manifestFile = File(_manifestPath);
+  final manifest = manifestFile.existsSync()
+      ? (jsonDecode(manifestFile.readAsStringSync()) as Map)
+            .cast<String, String>()
+      : <String, String>{};
+  String stamp(String text) => jsonEncode([_engineStamp, text]);
+  final todo = {
+    for (final MapEntry(key: id, value: text) in voiceLines.entries)
+      if (manifest[id] != stamp(text) ||
+          !File('${dir.path}/$id.wav').existsSync())
+        id: text,
+  };
+
+  if (todo.isNotEmpty) {
+    if (engine == 'kokoro') {
+      await _kokoro(todo, dir.path);
+    } else {
+      await _withEleven((client, key) async {
+        for (final MapEntry(key: id, value: text) in todo.entries) {
+          // ElevenLabs returns 16-bit PCM at 24 kHz; wrap it as WAV.
+          final pcm = await _elevenSpeak(
+            client,
+            key,
+            elevenVoiceId,
+            text,
+            format: 'pcm_24000',
+          );
+          File('${dir.path}/$id.wav').writeAsBytesSync(_wav(pcm, 24000));
+        }
+      });
+    }
+    for (final MapEntry(key: id, value: text) in todo.entries) {
+      manifest[id] = stamp(text);
+      stdout.writeln('$id: $text');
+    }
+  }
+
+  // Drop files for lines that no longer exist.
+  for (final stale in manifest.keys.toSet().difference(
+    voiceLines.keys.toSet(),
+  )) {
+    manifest.remove(stale);
+    final file = File('${dir.path}/$stale.wav');
+    if (file.existsSync()) file.deleteSync();
+  }
+  manifestFile.writeAsStringSync(
+    '${const JsonEncoder.withIndent('  ').convert(manifest)}\n',
+  );
+  _writeIds();
+  stdout.writeln(
+    'Rendered ${todo.length} of ${voiceLines.length} lines into ${dir.path}',
+  );
+}
+
+Future<void> _kokoro(Map<String, String> lines, String outDir) async {
+  final python =
+      Platform.environment['KOKORO_PYTHON'] ??
+      '$_home/.cache/kidsapp-tts/venv/bin/python';
+  final models =
+      Platform.environment['KOKORO_MODELS'] ??
+      '$_home/.cache/kidsapp-tts/models';
+  final job = File('${Directory.systemTemp.path}/kidsapp_kokoro_job.json')
+    ..writeAsStringSync(
+      jsonEncode({
+        'voice': kokoroVoice,
+        'speed': kokoroSpeed,
+        'lines': [
+          for (final MapEntry(key: id, value: text) in lines.entries)
+            {'text': text, 'out': File('$outDir/$id.wav').absolute.path},
+        ],
+      }),
+    );
+  final result = await Process.run(python, [
+    '-I',
+    'tool/kokoro_tts.py',
+    models,
+    job.path,
+  ]);
+  job.deleteSync();
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      python,
+      ['tool/kokoro_tts.py'],
+      '${result.stderr}',
+      result.exitCode,
+    );
+  }
+}
+
+/// Lists every line id for the app (lib/audio/speech_lines.dart).
+void _writeIds() {
+  final ids = voiceLines.keys.toList()..sort();
+  File(_idsPath).writeAsStringSync('''
+// Generated by tool/gen_voice.dart from tool/voice_lines.dart. Do not edit.
+
+/// Spoken lines bundled under assets/speech/, by id.
+const speechLines = [
+${ids.map((id) => "  '$id',").join('\n')}
+];
+''');
+}
+
+// ---- ElevenLabs ------------------------------------------------------------------------
+
+Future<void> _withEleven(
+  Future<void> Function(HttpClient client, String key) body,
+) async {
+  final key = _elevenKey();
+  if (key == null) {
+    stderr.writeln(
+      'No API key: set ELEVENLABS_API_KEY or write it to ~/.config/elevenlabs/api_key',
+    );
+    exitCode = 2;
+    return;
+  }
+  final client = HttpClient();
+  try {
+    await body(client, key);
+  } finally {
+    client.close();
+  }
+}
+
+String? _elevenKey() {
+  final env = Platform.environment['ELEVENLABS_API_KEY'];
+  if (env != null && env.trim().isNotEmpty) return env.trim();
+  final file = File('$_home/.config/elevenlabs/api_key');
+  if (!file.existsSync()) return null;
+  final key = file.readAsStringSync().trim();
+  return key.isEmpty ? null : key;
+}
+
+Future<void> _listVoices(HttpClient client, String key) async {
+  final req = await client.getUrl(Uri.parse('$_elevenApi/voices'));
+  req.headers.set('xi-api-key', key);
+  final res = await req.close();
+  final body = await res.transform(utf8.decoder).join();
+  if (res.statusCode != 200) {
+    throw HttpException('voices failed (${res.statusCode}): $body');
+  }
+  final voices = (jsonDecode(body) as Map)['voices'] as List;
+  for (final v in voices.cast<Map>()) {
+    final labels = (v['labels'] as Map?)?.values.join(', ') ?? '';
+    stdout.writeln('${v['voice_id']}  ${v['name']}  [$labels]');
+  }
+}
+
+Future<void> _audition(HttpClient client, String key, List<String> ids) async {
+  if (ids.isEmpty) {
+    stderr.writeln(
+      'Usage: dart run tool/gen_voice.dart audition <voice id>...',
+    );
+    exitCode = 64;
+    return;
+  }
+  final dir = Directory('build/voice_audition')..createSync(recursive: true);
+  for (final id in ids) {
+    final bytes = await _elevenSpeak(client, key, id, auditionText);
+    final file = File('${dir.path}/$id.mp3')..writeAsBytesSync(bytes);
+    stdout.writeln('wrote ${file.path}');
+  }
+}
+
+Future<List<int>> _elevenSpeak(
+  HttpClient client,
+  String key,
+  String voice,
+  String text, {
+  String format = 'mp3_44100_128',
+}) async {
+  final req = await client.postUrl(
+    Uri.parse('$_elevenApi/text-to-speech/$voice?output_format=$format'),
+  );
+  req.headers
+    ..set('xi-api-key', key)
+    ..contentType = ContentType.json;
+  req.add(
+    utf8.encode(
+      jsonEncode({
+        'text': text,
+        'model_id': elevenModelId,
+        'voice_settings': elevenSettings,
+      }),
+    ),
+  );
+  final res = await req.close();
+  final bytes = await res.fold<List<int>>(
+    [],
+    (all, chunk) => all..addAll(chunk),
+  );
+  if (res.statusCode != 200) {
+    throw HttpException(
+      'text-to-speech failed (${res.statusCode}): ${utf8.decode(bytes)}',
+    );
+  }
+  return bytes;
+}
+
+/// Wraps 16-bit mono little-endian PCM in a WAV header.
+List<int> _wav(List<int> pcm, int rate) {
+  final h = BytesBuilder();
+  void u32(int v) => h.add([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24]);
+  void u16(int v) => h.add([v & 255, v >> 8 & 255]);
+  h.add(ascii.encode('RIFF'));
+  u32(36 + pcm.length);
+  h.add(ascii.encode('WAVEfmt '));
+  u32(16);
+  u16(1);
+  u16(1);
+  u32(rate);
+  u32(rate * 2);
+  u16(2);
+  u16(16);
+  h.add(ascii.encode('data'));
+  u32(pcm.length);
+  return [...h.takeBytes(), ...pcm];
+}

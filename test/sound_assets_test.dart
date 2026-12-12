@@ -7,7 +7,12 @@ void main() {
   test('every sound the engine loads is bundled', () {
     final missing = [
       for (final name in allSoundNames)
-        if (!File('assets/sounds/$name.wav').existsSync()) name,
+        if (!File(
+          name.startsWith('speech/')
+              ? 'assets/$name.wav'
+              : 'assets/sounds/$name.wav',
+        ).existsSync())
+          name,
     ];
     expect(missing, isEmpty);
   });

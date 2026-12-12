@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
+import 'speech_lines.dart';
+
 /// A playing sound. Opaque to scenes; pass it back to [AudioEngine] to modulate it.
 class Voice {
   Voice._(this._handle, this._source);
@@ -29,6 +31,9 @@ class AudioEngine {
   static const _burstWindow = Duration(milliseconds: 100);
 
   final Map<String, AudioSource> _sources = {};
+
+  /// The spoken line playing now, so a new one replaces it instead of talking over it.
+  Voice? _speaking;
   final List<DateTime> _recentHits = [];
   final Completer<void> _readyCompleter = Completer<void>();
   bool _ready = false;
@@ -52,7 +57,8 @@ class AudioEngine {
     return options[random.nextInt(options.length)];
   }
 
-  /// Initializes SoLoud and preloads every sound in assets/sounds/ by base name.
+  /// Initializes SoLoud and preloads every sound by base name: plain names come from
+  /// assets/sounds/, `speech/<id>` from assets/speech/ (see [allSoundNames]).
   Future<void> init(Iterable<String> names) async {
     try {
       final soloud = SoLoud.instance;
@@ -61,7 +67,10 @@ class AudioEngine {
       final missing = <String>[];
       for (final name in names) {
         try {
-          final source = await soloud.loadAsset('assets/sounds/$name.wav');
+          final path = name.startsWith('speech/')
+              ? 'assets/$name.wav'
+              : 'assets/sounds/$name.wav';
+          final source = await soloud.loadAsset(path);
           if (_filtered.contains(name)) source.filters.biquadFilter.activate();
           _sources[name] = source;
         } catch (_) {
@@ -92,6 +101,22 @@ class AudioEngine {
     if (_recentHits.length >= _burstLimit) return null;
     _recentHits.add(now);
     return _play(name, volume: volume, speed: speed, pan: pan, looping: false);
+  }
+
+  /// Says a spoken line (tool/voice_lines.dart) by id. Speech is never dropped by the
+  /// burst limit, and a new line cuts the previous one short.
+  Voice? say(String id, {double volume = 1}) {
+    final previous = _speaking;
+    if (previous != null) {
+      release(previous, fadeOut: const Duration(milliseconds: 80));
+    }
+    return _speaking = _play(
+      'speech/$id',
+      volume: volume,
+      speed: 1,
+      pan: 0,
+      looping: false,
+    );
   }
 
   /// Looping sound that fades in from silence. Stop it with [release].
@@ -244,4 +269,5 @@ final allSoundNames = [
     'voice_$animal',
     for (var i = 0; i < variants; i++) 'voice_${animal}_$i',
   ],
+  for (final id in speechLines) 'speech/$id',
 ];
